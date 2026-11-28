@@ -3,8 +3,6 @@ import type { NextRequest } from "next/server";
 import type { WorkspaceMembership } from "@/modules/identity";
 import { UnauthenticatedError } from "./errors";
 import { getEnv } from "./env";
-import { isDatabaseConfigured } from "./prisma";
-import { ensureDbUserAndWorkspace } from "./persistence";
 
 export const AUTH_COOKIE_NAME = "sl_access_token";
 
@@ -17,6 +15,11 @@ export interface SessionContext {
   workspaceName: string;
   membership: WorkspaceMembership;
 }
+
+// Short-lived in-memory JWT verification cache (60s TTL) to avoid repeated
+// Supabase Auth network round-trips across parallel page API calls.
+const SESSION_CACHE_TTL_MS = 60_000;
+const sessionCache = new Map<string, { session: SessionContext; expiresAt: number }>();
 
 export function getSupabaseAuthClient() {
   const env = getEnv();
@@ -43,7 +46,7 @@ export function deriveUserWorkspaceId(userId: string): string {
 
 /**
  * Verifies the active user session from HTTP-only cookie or Bearer token via Supabase Auth.
- * Returns null if unauthenticated.
+ * Uses a 60s in-memory cache so parallel API calls resolve in <1ms without extra DB/Auth hops.
  */
 export async function resolveOptionalSession(req: NextRequest): Promise<SessionContext | null> {
   const cookieToken = req.cookies.get(AUTH_COOKIE_NAME)?.value;
@@ -53,11 +56,20 @@ export async function resolveOptionalSession(req: NextRequest): Promise<SessionC
 
   if (!token) return null;
 
+  const now = Date.now();
+  const cached = sessionCache.get(token);
+  if (cached && cached.expiresAt > now) {
+    return cached.session;
+  }
+
   const supabase = getSupabaseAuthClient();
   if (!supabase) return null;
 
   const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data.user) return null;
+  if (error || !data.user) {
+    sessionCache.delete(token);
+    return null;
+  }
 
   const userId = `usr_${data.user.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 14)}`;
   const email = data.user.email ?? `${userId}@scholarlens.app`;
@@ -66,19 +78,9 @@ export async function resolveOptionalSession(req: NextRequest): Promise<SessionC
       ? data.user.user_metadata.name.trim()
       : email.split("@")[0] || "Researcher";
   const workspaceId = deriveUserWorkspaceId(data.user.id);
-  const workspaceName = `${metaName}'s Research Lab`;
+  const workspaceName = `${metaName}'s Workspace`;
 
-  if (isDatabaseConfigured()) {
-    await ensureDbUserAndWorkspace({
-      userId,
-      email,
-      name: metaName,
-      workspaceId,
-      workspaceName,
-    }).catch(() => {});
-  }
-
-  return {
+  const session: SessionContext = {
     authenticated: true,
     userId,
     email,
@@ -91,6 +93,13 @@ export async function resolveOptionalSession(req: NextRequest): Promise<SessionC
       role: "OWNER",
     },
   };
+
+  if (sessionCache.size > 500) {
+    sessionCache.clear();
+  }
+  sessionCache.set(token, { session, expiresAt: now + SESSION_CACHE_TTL_MS });
+
+  return session;
 }
 
 /**

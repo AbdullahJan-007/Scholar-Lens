@@ -103,25 +103,36 @@ function InsightsContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <select
-              aria-label="Select manuscript"
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-              className="h-10 px-3 rounded-lg bg-sl-subtle border border-sl-border text-sm font-medium text-sl-ink outline-none focus:border-sl-primary max-w-xs"
-            >
-              {papers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
-            <Link
-              href={`/papers/${selectedId}`}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold transition-colors whitespace-nowrap"
-            >
-              <FileSearch className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Open Q&amp;A</span>
-            </Link>
+            {papers.length > 0 ? (
+              <>
+                <select
+                  aria-label="Select manuscript"
+                  value={selectedId}
+                  onChange={(e) => setSelectedId(e.target.value)}
+                  className="h-10 px-3.5 rounded-xl bg-sl-subtle border border-sl-border text-sm font-medium text-sl-ink outline-none focus:border-sl-primary min-w-[220px] max-w-xs cursor-pointer"
+                >
+                  {papers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+                <Link
+                  href={`/papers/${selectedId}`}
+                  className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold transition-colors whitespace-nowrap"
+                >
+                  <FileSearch className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Open Q&amp;A</span>
+                </Link>
+              </>
+            ) : !loadingPapers ? (
+              <Link
+                href="/library#drop-zone"
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                <span>Upload a Paper</span>
+              </Link>
+            ) : null}
           </div>
         </Card>
 

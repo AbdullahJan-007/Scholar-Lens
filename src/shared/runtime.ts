@@ -52,7 +52,6 @@ import {
   dbSaveSummary,
   dbSetMessageFeedback,
   dbUpsertPaperWithChunks,
-  ensureDbUserAndWorkspace,
   type CollectionRecord,
 } from "./persistence";
 
@@ -177,19 +176,8 @@ class ScholarLensRuntime {
     if (this.initialized) return;
     this.initialized = true;
 
-    if (this.dbEnabled) {
-      await ensureDbUserAndWorkspace({
-        userId: DEFAULT_USER_ID,
-        email: "guest@scholarlens.app",
-        name: "Researcher",
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        workspaceName: "Personal Research Workspace",
-      });
-      // Never seed dummy papers into a live PostgreSQL / production database
-      return;
-    }
-
-    if (process.env.NODE_ENV === "production") {
+    // Never seed dummy papers or run extra startup upserts when backed by live Postgres or production
+    if (this.dbEnabled || process.env.NODE_ENV === "production") {
       return;
     }
 

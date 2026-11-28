@@ -60,13 +60,15 @@ interface SessionInfo {
   } | null;
 }
 
+let cachedSession: SessionInfo | null = null;
+
 export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [session, setSession] = useState<SessionInfo | null>(cachedSession);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -80,20 +82,25 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
   }, []);
 
   useEffect(() => {
+    if (cachedSession?.authenticated) return;
     let active = true;
     fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: SessionInfo | null) => {
-        if (active && data) setSession(data);
+        if (active && data) {
+          cachedSession = data;
+          setSession(data);
+        }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [pathname]);
+  }, []);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
+    cachedSession = null;
     setSession(null);
     router.push("/sign-in");
     router.refresh();
