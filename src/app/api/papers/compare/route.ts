@@ -9,6 +9,7 @@ import {
   NotFoundError,
   PaperNotReadyError,
   ValidationError,
+  readJsonBody,
   toErrorResponse,
 } from "@/shared/errors";
 import { globalRateLimiter } from "@/shared/rateLimit";
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
 
     globalRateLimiter.enforce(`compare:${session.userId}`, 15, 60 * 60 * 1000);
 
-    const body: unknown = await req.json();
+    const body = await readJsonBody(req);
     const parsed = compareSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(parsed.error.flatten().fieldErrors);

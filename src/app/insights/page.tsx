@@ -1,12 +1,19 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Sparkles, CheckCircle2, FileSearch, AlertCircle } from "lucide-react";
+import { Sparkles, CheckCircle2, FileSearch, AlertCircle, RefreshCw } from "lucide-react";
+import {
+  extractErrorMessage,
+  handleUnauthorized,
+  safeJson,
+  type ApiErrorBody,
+} from "@/components/apiHelpers";
 
 interface PaperSummaryOption {
   id: string;
@@ -44,41 +51,75 @@ function InsightsContent() {
   const [summary, setSummary] = useState<SummaryPayload | null>(null);
   const [loadingPapers, setLoadingPapers] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
-  useEffect(() => {
-    async function loadPapers() {
-      try {
-        const res = await fetch("/api/papers?status=READY");
-        if (res.ok) {
-          const d = (await res.json()) as { items: PaperSummaryOption[] };
-          setPapers(d.items);
-          if (!initialPaperId && d.items[0]) {
-            setSelectedId(d.items[0].id);
-          }
-        }
-      } finally {
-        setLoadingPapers(false);
+  const loadPapers = useCallback(async () => {
+    setLoadingPapers(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/papers?status=READY");
+      if (res.status === 401) {
+        await handleUnauthorized("/insights");
+        return;
       }
+      const d = await safeJson<{ items?: PaperSummaryOption[] } & ApiErrorBody>(res);
+      if (!res.ok) {
+        setErrorMsg(extractErrorMessage(d, "Unable to load your papers."));
+        return;
+      }
+      const items = d.items ?? [];
+      setPapers(items);
+      if (items.length > 0) {
+        const hasInitial = initialPaperId && items.some((p) => p.id === initialPaperId);
+        setSelectedId(hasInitial ? initialPaperId : items[0]!.id);
+      } else {
+        setSelectedId("");
+      }
+    } catch {
+      setErrorMsg("Network error while loading your papers.");
+    } finally {
+      setLoadingPapers(false);
     }
-    void loadPapers();
   }, [initialPaperId]);
 
   useEffect(() => {
+    void loadPapers();
+  }, [loadPapers]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    let active = true;
     async function loadSummary() {
-      if (!selectedId) return;
       setLoading(true);
+      setErrorMsg(null);
+      setSummary(null);
       try {
         const res = await fetch(`/api/papers/${selectedId}/summary`, { method: "POST" });
-        if (res.ok) {
-          const d = (await res.json()) as { summary: SummaryPayload };
+        if (res.status === 401) {
+          await handleUnauthorized(`/insights?paperId=${selectedId}`);
+          return;
+        }
+        const d = await safeJson<{ summary?: SummaryPayload } & ApiErrorBody>(res);
+        if (!active) return;
+        if (!res.ok || !d.summary) {
+          setErrorMsg(
+            extractErrorMessage(d, "Unable to generate structured insights for this paper."),
+          );
+        } else {
           setSummary(d.summary);
         }
+      } catch {
+        if (active) setErrorMsg("Network error while generating structured insights.");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     void loadSummary();
-  }, [selectedId]);
+    return () => {
+      active = false;
+    };
+  }, [selectedId, retryTick]);
 
   return (
     <div className="min-h-screen flex flex-col bg-sl-bg">
@@ -136,7 +177,26 @@ function InsightsContent() {
           </div>
         </Card>
 
-        {!loadingPapers && papers.length === 0 ? (
+        {errorMsg ? (
+          <Card className="p-8 flex flex-col items-center text-center gap-3 border-sl-danger/30 bg-sl-danger-soft/40">
+            <AlertCircle className="w-7 h-7 text-sl-danger" aria-hidden="true" />
+            <p className="text-sm font-semibold text-sl-ink">{errorMsg}</p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (papers.length === 0) {
+                  void loadPapers();
+                } else {
+                  setRetryTick((n) => n + 1);
+                }
+              }}
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </Button>
+          </Card>
+        ) : !loadingPapers && papers.length === 0 ? (
           <Card className="p-10 text-center text-sm text-sl-muted">
             No indexed papers yet. Upload a research PDF in your{" "}
             <Link href="/library" className="text-sl-primary font-semibold hover:underline">
@@ -144,7 +204,7 @@ function InsightsContent() {
             </Link>{" "}
             to generate citation-verified Structured Insights.
           </Card>
-        ) : loading || !summary ? (
+        ) : loadingPapers || loading || !summary ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {[1, 2, 3, 4].map((n) => (
               <Card key={n} className="h-44 animate-pulse p-6">

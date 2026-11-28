@@ -1,10 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { AUTH_COOKIE_NAME, deriveUserWorkspaceId, getSupabaseAuthClient } from "@/shared/auth";
+import {
+  AUTH_COOKIE_NAME,
+  deriveUserWorkspaceId,
+  getAuthCookieOptions,
+  getSupabaseAuthClient,
+} from "@/shared/auth";
 import { isDatabaseConfigured } from "@/shared/prisma";
 import { ensureDbUserAndWorkspace } from "@/shared/persistence";
-import { DependencyUnavailableError, ValidationError, toErrorResponse } from "@/shared/errors";
+import {
+  DependencyUnavailableError,
+  ValidationError,
+  readJsonBody,
+  toErrorResponse,
+} from "@/shared/errors";
+import { globalRateLimiter } from "@/shared/rateLimit";
 
 const loginSchema = z
   .object({
@@ -16,26 +27,30 @@ const loginSchema = z
 export async function POST(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? randomUUID();
   try {
-    const body: unknown = await req.json();
+    const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    globalRateLimiter.enforce(`auth-login:${clientIp}`, 20, 15 * 60 * 1000);
+
+    const body = await readJsonBody(req);
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(parsed.error.flatten().fieldErrors);
     }
 
+    const normalizedEmail = parsed.data.email.toLowerCase();
     const supabase = getSupabaseAuthClient();
     if (!supabase) {
       throw new DependencyUnavailableError("supabase-auth");
     }
 
     const { data, error } = await supabase.auth.signInWithPassword({
-      email: parsed.data.email,
+      email: normalizedEmail,
       password: parsed.data.password,
     });
 
     if (error || !data.session || !data.user) {
       return NextResponse.json(
         {
-          type: "authentication_failed",
+          type: "unauthenticated",
           title: error?.message ?? "Invalid email or password.",
           status: 401,
           requestId,
@@ -45,13 +60,13 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = `usr_${data.user.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 14)}`;
-    const email = data.user.email ?? parsed.data.email;
+    const email = (data.user.email ?? normalizedEmail).toLowerCase();
     const name =
       typeof data.user.user_metadata?.name === "string" && data.user.user_metadata.name.trim()
         ? data.user.user_metadata.name.trim()
         : email.split("@")[0] || "Researcher";
     const workspaceId = deriveUserWorkspaceId(data.user.id);
-    const workspaceName = `${name}'s Research Lab`;
+    const workspaceName = `${name}'s Workspace`;
 
     if (isDatabaseConfigured()) {
       await ensureDbUserAndWorkspace({
@@ -71,13 +86,8 @@ export async function POST(req: NextRequest) {
       { headers: { "X-Request-Id": requestId } },
     );
 
-    res.cookies.set(AUTH_COOKIE_NAME, data.session.access_token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-    });
+    const maxAge = typeof data.session.expires_in === "number" ? data.session.expires_in : 60 * 60;
+    res.cookies.set(AUTH_COOKIE_NAME, data.session.access_token, getAuthCookieOptions(maxAge));
 
     return res;
   } catch (err) {

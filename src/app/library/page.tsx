@@ -22,8 +22,15 @@ import {
   Folder,
   FileCode2,
   Quote,
+  X,
 } from "lucide-react";
 import { formatApa, formatBibtex } from "@/shared/citations";
+import {
+  extractErrorMessage,
+  handleUnauthorized,
+  safeJson,
+  type ApiErrorBody,
+} from "@/components/apiHelpers";
 
 interface CollectionItem {
   id: string;
@@ -58,7 +65,13 @@ export default function PaperLibraryPage() {
   const [creatingCol, setCreatingCol] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ type: "ok" | "error"; text: string } | null>(
+    null,
+  );
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [uploading, setUploading] = useState(false);
@@ -69,22 +82,41 @@ export default function PaperLibraryPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchCollections = useCallback(async () => {
-    const res = await fetch("/api/collections");
-    if (res.ok) {
-      const d = (await res.json()) as { items?: CollectionItem[] };
-      setCollections(d.items ?? []);
+    try {
+      const res = await fetch("/api/collections");
+      if (res.status === 401) {
+        await handleUnauthorized("/library");
+        return;
+      }
+      if (res.ok) {
+        const d = await safeJson<{ items?: CollectionItem[] }>(res);
+        setCollections(d.items ?? []);
+      }
+    } catch {
+      // Non-blocking: library papers can still render
     }
   }, []);
 
-  const fetchPapers = useCallback(async (query = "") => {
-    setLoading(true);
+  const fetchPapers = useCallback(async (query = "", silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const qs = query ? `?q=${encodeURIComponent(query)}` : "";
       const res = await fetch(`/api/papers${qs}`);
-      const data = (await res.json()) as { items?: PaperItem[] };
+      if (res.status === 401) {
+        await handleUnauthorized("/library");
+        return;
+      }
+      const data = await safeJson<{ items?: PaperItem[] } & ApiErrorBody>(res);
+      if (!res.ok) {
+        setLoadError(extractErrorMessage(data, "Unable to load your paper library."));
+        return;
+      }
+      setLoadError(null);
       setPapers(data.items ?? []);
+    } catch {
+      setLoadError("Network error while loading your library.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -92,6 +124,18 @@ export default function PaperLibraryPage() {
     void fetchPapers("");
     void fetchCollections();
   }, [fetchPapers, fetchCollections]);
+
+  const hasProcessingPapers = papers.some(
+    (p) => p.status === "PROCESSING" || p.status === "UPLOADING" || p.status === "UPLOADED",
+  );
+
+  useEffect(() => {
+    if (!hasProcessingPapers) return;
+    const timer = setInterval(() => {
+      void fetchPapers("", true);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [hasProcessingPapers, fetchPapers]);
 
   async function calculateSha256(file: File): Promise<string> {
     const buffer = await file.arrayBuffer();
@@ -130,15 +174,37 @@ export default function PaperLibraryPage() {
         }),
       });
 
+      if (presignRes.status === 401) {
+        await handleUnauthorized("/library");
+        return;
+      }
+
+      if (!presignRes.ok && presignRes.status !== 503) {
+        const errData = await safeJson<ApiErrorBody>(presignRes);
+        setUploadNotice({
+          type: "error",
+          text:
+            errData.type === "duplicate_paper"
+              ? "Duplicate detected (SHA-256): This manuscript already exists in your workspace."
+              : extractErrorMessage(errData, "Upload initialization failed."),
+        });
+        return;
+      }
+
       if (presignRes.ok) {
-        const presignData = (await presignRes.json()) as {
-          paperId: string;
-          fileKey: string;
-          uploadUrl: string;
-        };
+        const presignData = await safeJson<{
+          paperId?: string;
+          fileKey?: string;
+          uploadUrl?: string;
+        }>(presignRes);
 
         // If a real signed storage URL was returned (e.g. Supabase Storage)
-        if (presignData.uploadUrl && presignData.uploadUrl.startsWith("http")) {
+        if (
+          presignData.uploadUrl &&
+          presignData.uploadUrl.startsWith("http") &&
+          presignData.paperId &&
+          presignData.fileKey
+        ) {
           const putRes = await fetch(presignData.uploadUrl, {
             method: "PUT",
             headers: { "Content-Type": "application/pdf" },
@@ -162,11 +228,12 @@ export default function PaperLibraryPage() {
             }),
           });
 
-          const completeData = (await completeRes.json()) as {
-            paper?: PaperItem;
-            title?: string;
-            type?: string;
-          };
+          if (completeRes.status === 401) {
+            await handleUnauthorized("/library");
+            return;
+          }
+
+          const completeData = await safeJson<{ paper?: PaperItem } & ApiErrorBody>(completeRes);
 
           if (!completeRes.ok) {
             setUploadNotice({
@@ -174,7 +241,7 @@ export default function PaperLibraryPage() {
               text:
                 completeData.type === "duplicate_paper"
                   ? "Duplicate detected (SHA-256): This manuscript already exists in your workspace."
-                  : (completeData.title ?? "Direct ingestion failed."),
+                  : extractErrorMessage(completeData, "Direct ingestion failed."),
             });
           } else {
             setUploadNotice({
@@ -184,7 +251,7 @@ export default function PaperLibraryPage() {
                   ? `Indexed "${completeData.paper.title}" — ready for citation-grounded Q&A.`
                   : `Upload finished with status ${completeData.paper?.status}: ${completeData.paper?.failureReason ?? "Check pipeline monitor."}`,
             });
-            await fetchPapers(search);
+            await fetchPapers("", true);
           }
           return;
         }
@@ -194,11 +261,11 @@ export default function PaperLibraryPage() {
       const form = new FormData();
       form.append("file", file);
       const res = await fetch("/api/papers/upload", { method: "POST", body: form });
-      const data = (await res.json()) as {
-        paper?: PaperItem;
-        title?: string;
-        type?: string;
-      };
+      if (res.status === 401) {
+        await handleUnauthorized("/library");
+        return;
+      }
+      const data = await safeJson<{ paper?: PaperItem } & ApiErrorBody>(res);
 
       if (!res.ok) {
         setUploadNotice({
@@ -206,7 +273,7 @@ export default function PaperLibraryPage() {
           text:
             data.type === "duplicate_paper"
               ? "Duplicate detected (SHA-256): This manuscript already exists in your workspace."
-              : (data.title ?? "Upload failed."),
+              : extractErrorMessage(data, "Upload failed."),
         });
       } else {
         setUploadNotice({
@@ -216,7 +283,7 @@ export default function PaperLibraryPage() {
               ? `Indexed "${data.paper.title}" — ready for citation-grounded Q&A.`
               : `Upload finished with status ${data.paper?.status}: ${data.paper?.failureReason ?? "Check pipeline monitor."}`,
         });
-        await fetchPapers(search);
+        await fetchPapers("", true);
       }
     } catch (err) {
       setUploadNotice({
@@ -230,17 +297,51 @@ export default function PaperLibraryPage() {
   }
 
   async function handleDelete(paperId: string) {
-    const res = await fetch(`/api/papers/${paperId}`, { method: "DELETE" });
-    if (res.ok) {
+    setDeletingId(paperId);
+    setActionNotice(null);
+    try {
+      const res = await fetch(`/api/papers/${paperId}`, { method: "DELETE" });
+      if (res.status === 401) {
+        await handleUnauthorized("/library");
+        return;
+      }
+      if (!res.ok) {
+        const d = await safeJson<ApiErrorBody>(res);
+        setActionNotice({
+          type: "error",
+          text: extractErrorMessage(d, "Unable to delete manuscript."),
+        });
+        return;
+      }
       setPapers((prev) => prev.filter((p) => p.id !== paperId));
+      setConfirmDeleteId(null);
+      await fetchCollections();
+    } catch {
+      setActionNotice({ type: "error", text: "Network error while deleting manuscript." });
+    } finally {
+      setDeletingId(null);
     }
   }
 
   async function handleRetry(paperId: string) {
     setRetryingId(paperId);
+    setActionNotice(null);
     try {
-      await fetch(`/api/papers/${paperId}/reprocess`, { method: "POST" });
-      await fetchPapers(search);
+      const res = await fetch(`/api/papers/${paperId}/reprocess`, { method: "POST" });
+      if (res.status === 401) {
+        await handleUnauthorized("/library");
+        return;
+      }
+      if (!res.ok) {
+        const d = await safeJson<ApiErrorBody>(res);
+        setActionNotice({
+          type: "error",
+          text: extractErrorMessage(d, "Retry failed. Please try again."),
+        });
+      }
+      await fetchPapers("", true);
+    } catch {
+      setActionNotice({ type: "error", text: "Network error while retrying ingestion." });
     } finally {
       setRetryingId(null);
     }
@@ -251,16 +352,29 @@ export default function PaperLibraryPage() {
     const trimmed = newCollectionName.trim();
     if (!trimmed || creatingCol) return;
     setCreatingCol(true);
+    setActionNotice(null);
     try {
       const res = await fetch("/api/collections", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: trimmed }),
       });
+      if (res.status === 401) {
+        await handleUnauthorized("/library");
+        return;
+      }
       if (res.ok) {
         setNewCollectionName("");
         await fetchCollections();
+      } else {
+        const d = await safeJson<ApiErrorBody>(res);
+        setActionNotice({
+          type: "error",
+          text: extractErrorMessage(d, "Unable to create folder."),
+        });
       }
+    } catch {
+      setActionNotice({ type: "error", text: "Network error while creating folder." });
     } finally {
       setCreatingCol(false);
     }
@@ -268,19 +382,68 @@ export default function PaperLibraryPage() {
 
   async function handleAssignCollection(paperId: string, collectionId: string) {
     if (!collectionId) return;
-    await fetch(`/api/collections/${collectionId}/papers`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ paperId }),
-    });
-    await fetchCollections();
+    setActionNotice(null);
+    try {
+      const res = await fetch(`/api/collections/${collectionId}/papers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paperId }),
+      });
+      if (res.status === 401) {
+        await handleUnauthorized("/library");
+        return;
+      }
+      if (!res.ok) {
+        const d = await safeJson<ApiErrorBody>(res);
+        setActionNotice({
+          type: "error",
+          text: extractErrorMessage(d, "Unable to add paper to folder."),
+        });
+        return;
+      }
+      await fetchCollections();
+    } catch {
+      setActionNotice({ type: "error", text: "Network error while updating folder." });
+    }
+  }
+
+  async function handleRemoveFromCollection(paperId: string, collectionId: string) {
+    setActionNotice(null);
+    try {
+      const res = await fetch(
+        `/api/collections/${collectionId}/papers?paperId=${encodeURIComponent(paperId)}`,
+        { method: "DELETE" },
+      );
+      if (res.status === 401) {
+        await handleUnauthorized("/library");
+        return;
+      }
+      if (!res.ok) {
+        const d = await safeJson<ApiErrorBody>(res);
+        setActionNotice({
+          type: "error",
+          text: extractErrorMessage(d, "Unable to remove paper from folder."),
+        });
+        return;
+      }
+      await fetchCollections();
+    } catch {
+      setActionNotice({ type: "error", text: "Network error while updating folder." });
+    }
   }
 
   async function handleCopyCite(paper: PaperItem, kind: "bibtex" | "apa") {
     const text = kind === "bibtex" ? formatBibtex(paper) : formatApa(paper);
-    await navigator.clipboard.writeText(text);
-    setCopiedId(`${paper.id}_${kind}`);
-    setTimeout(() => setCopiedId(null), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(`${paper.id}_${kind}`);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      setActionNotice({
+        type: "error",
+        text: "Unable to copy citation. Please check browser clipboard permissions.",
+      });
+    }
   }
 
   const activeCollection = collections.find((c) => c.id === selectedCollectionId);
@@ -293,7 +456,9 @@ export default function PaperLibraryPage() {
       !q ||
       p.title.toLowerCase().includes(q) ||
       p.authors.some((a) => a.toLowerCase().includes(q)) ||
-      (p.doi ?? "").toLowerCase().includes(q);
+      (p.doi ?? "").toLowerCase().includes(q) ||
+      p.category.toLowerCase().includes(q) ||
+      (p.venue ?? "").toLowerCase().includes(q);
     return matchesCol && matchesCat && matchesQ;
   });
 
@@ -569,6 +734,8 @@ export default function PaperLibraryPage() {
               <form onSubmit={handleCreateCollection} className="flex items-center gap-1.5">
                 <input
                   type="text"
+                  maxLength={80}
+                  aria-label="New collection folder name"
                   value={newCollectionName}
                   onChange={(e) => setNewCollectionName(e.target.value)}
                   placeholder="New collection folder..."
@@ -586,8 +753,41 @@ export default function PaperLibraryPage() {
             </div>
           </section>
 
+          {actionNotice && (
+            <div
+              role="alert"
+              className={`px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
+                actionNotice.type === "ok"
+                  ? "bg-sl-verified-soft border-sl-verified/25 text-sl-verified"
+                  : "bg-sl-danger-soft border-sl-danger/25 text-sl-on-danger-soft"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{actionNotice.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActionNotice(null)}
+                aria-label="Dismiss notice"
+                className="p-0.5 rounded hover:bg-sl-surface/50 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
           {/* Manuscript Grid */}
-          {loading ? (
+          {loadError ? (
+            <Card className="p-8 text-center flex flex-col items-center gap-3 border-sl-danger/30 bg-sl-danger-soft/40">
+              <AlertTriangle className="w-7 h-7 text-sl-danger" aria-hidden="true" />
+              <p className="text-sm font-semibold text-sl-ink">{loadError}</p>
+              <Button variant="secondary" size="sm" onClick={() => void fetchPapers("")}>
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </Button>
+            </Card>
+          ) : loading ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {[1, 2].map((n) => (
                 <Card key={n} className="h-64 animate-pulse p-6">
@@ -626,7 +826,9 @@ export default function PaperLibraryPage() {
                           Ready
                         </Badge>
                       )}
-                      {paper.status === "PROCESSING" && (
+                      {(paper.status === "PROCESSING" ||
+                        paper.status === "UPLOADING" ||
+                        paper.status === "UPLOADED") && (
                         <Badge tone="accent">
                           <RefreshCw className="w-3 h-3 animate-spin" aria-hidden="true" />
                           {paper.stage} {Math.round(paper.progress * 100)}%
@@ -638,6 +840,7 @@ export default function PaperLibraryPage() {
                           Action Required
                         </Badge>
                       )}
+                      {paper.status === "DELETING" && <Badge tone="warning">Deleting...</Badge>}
                     </div>
 
                     <h2 className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-sl-ink leading-snug">
@@ -646,7 +849,9 @@ export default function PaperLibraryPage() {
 
                     <p className="text-xs text-sl-muted">{paper.authors.join(", ")}</p>
 
-                    {paper.status === "PROCESSING" ? (
+                    {paper.status === "PROCESSING" ||
+                    paper.status === "UPLOADING" ||
+                    paper.status === "UPLOADED" ? (
                       <div className="p-4 rounded-lg bg-sl-subtle border border-sl-border flex flex-col gap-2">
                         <div className="flex items-center justify-between text-xs font-medium text-sl-ink">
                           <span>Stage: {paper.stage}</span>
@@ -682,12 +887,29 @@ export default function PaperLibraryPage() {
                     <span className="text-xs text-sl-muted">
                       {paper.status === "READY"
                         ? "Ready for cited Q&A"
-                        : paper.status === "PROCESSING"
+                        : paper.status === "PROCESSING" ||
+                            paper.status === "UPLOADING" ||
+                            paper.status === "UPLOADED"
                           ? "Reading & indexing..."
-                          : "Processing failed — click Retry"}
+                          : paper.status === "DELETING"
+                            ? "Removing manuscript..."
+                            : "Processing failed — click Retry"}
                     </span>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {activeCollection && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleRemoveFromCollection(paper.id, activeCollection.id)
+                          }
+                          title={`Remove from ${activeCollection.name}`}
+                          className="inline-flex items-center gap-1 h-9 px-2 rounded-lg bg-sl-subtle border border-sl-border text-[11px] font-semibold text-sl-muted hover:text-sl-danger hover:border-sl-danger/40 transition-colors cursor-pointer"
+                        >
+                          <X className="w-3 h-3" aria-hidden="true" />
+                          <span>Remove</span>
+                        </button>
+                      )}
                       {collections.length > 0 && (
                         <select
                           aria-label={`Add ${paper.title} to collection`}
@@ -746,16 +968,37 @@ export default function PaperLibraryPage() {
                         </Button>
                       )}
 
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => void handleDelete(paper.id)}
-                        aria-label={`Delete ${paper.title}`}
-                        title="Hard delete paper, vectors & chat"
-                        className="hover:bg-sl-danger-soft hover:text-sl-danger"
-                      >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </Button>
+                      {confirmDeleteId === paper.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={deletingId === paper.id}
+                            onClick={() => void handleDelete(paper.id)}
+                          >
+                            {deletingId === paper.id ? "Deleting..." : "Confirm"}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={deletingId === paper.id}
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setConfirmDeleteId(paper.id)}
+                          aria-label={`Delete ${paper.title}`}
+                          title="Delete paper, vectors & chat"
+                          className="hover:bg-sl-danger-soft hover:text-sl-danger"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </Button>
+                      )}
 
                       {paper.status === "READY" && (
                         <>

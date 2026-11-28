@@ -21,7 +21,7 @@ export async function POST(
     const existing = await runtime.getPaper(id);
     if (!existing) throw new NotFoundError();
 
-    assertAuthorized(session.membership, "paper:upload", {
+    assertAuthorized(session.membership, "paper:reprocess", {
       workspaceId: existing.workspaceId,
       ownerUserId: existing.uploadedById,
     });

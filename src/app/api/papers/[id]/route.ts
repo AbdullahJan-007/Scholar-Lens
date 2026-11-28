@@ -23,7 +23,7 @@ export async function GET(
       ownerUserId: paper.uploadedById,
     });
 
-    const paperChunks = await runtime.getPaperChunks(paper.id);
+    const paperChunks = await runtime.getPaperChunks(paper.id, paper.workspaceId);
 
     return NextResponse.json(
       { paper, chunks: paperChunks },

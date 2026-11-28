@@ -2,11 +2,22 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { AUTH_COOKIE_NAME, deriveUserWorkspaceId, getSupabaseAuthClient } from "@/shared/auth";
+import {
+  AUTH_COOKIE_NAME,
+  deriveUserWorkspaceId,
+  getAuthCookieOptions,
+  getSupabaseAuthClient,
+} from "@/shared/auth";
 import { getEnv } from "@/shared/env";
 import { isDatabaseConfigured } from "@/shared/prisma";
 import { ensureDbUserAndWorkspace } from "@/shared/persistence";
-import { DependencyUnavailableError, ValidationError, toErrorResponse } from "@/shared/errors";
+import {
+  DependencyUnavailableError,
+  ValidationError,
+  readJsonBody,
+  toErrorResponse,
+} from "@/shared/errors";
+import { globalRateLimiter } from "@/shared/rateLimit";
 
 const signupSchema = z
   .object({
@@ -19,12 +30,16 @@ const signupSchema = z
 export async function POST(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? randomUUID();
   try {
-    const body: unknown = await req.json();
+    const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    globalRateLimiter.enforce(`auth-signup:${clientIp}`, 10, 60 * 60 * 1000);
+
+    const body = await readJsonBody(req);
     const parsed = signupSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(parsed.error.flatten().fieldErrors);
     }
 
+    const normalizedEmail = parsed.data.email.toLowerCase();
     const env = getEnv();
     const supabase = getSupabaseAuthClient();
     if (!supabase) {
@@ -33,6 +48,7 @@ export async function POST(req: NextRequest) {
 
     let createdUserId: string | null = null;
     let accessToken: string | null = null;
+    let expiresIn = 60 * 60;
 
     // Prefer admin auto-confirmed signup so users can enter their workspace immediately
     // without getting blocked by email confirmation rate limits.
@@ -44,50 +60,60 @@ export async function POST(req: NextRequest) {
       );
 
       const { data: adminData, error: adminErr } = await adminClient.auth.admin.createUser({
-        email: parsed.data.email,
+        email: normalizedEmail,
         password: parsed.data.password,
         email_confirm: true,
         user_metadata: { name: parsed.data.name },
       });
 
       if (adminErr || !adminData.user) {
-        const msg = adminErr?.message?.toLowerCase().includes("already")
+        const isDuplicate = Boolean(adminErr?.message?.toLowerCase().includes("already"));
+        const msg = isDuplicate
           ? "An account with this email already exists. Please sign in instead."
           : (adminErr?.message ?? "Unable to create account.");
+        const status = isDuplicate ? 409 : 400;
         return NextResponse.json(
-          { type: "signup_failed", title: msg, status: 400, requestId },
-          { status: 400, headers: { "X-Request-Id": requestId } },
+          { type: isDuplicate ? "conflict" : "signup_failed", title: msg, status, requestId },
+          { status, headers: { "X-Request-Id": requestId } },
         );
       }
 
       createdUserId = adminData.user.id;
 
       const { data: signInData } = await supabase.auth.signInWithPassword({
-        email: parsed.data.email,
+        email: normalizedEmail,
         password: parsed.data.password,
       });
       accessToken = signInData.session?.access_token ?? null;
+      if (typeof signInData.session?.expires_in === "number") {
+        expiresIn = signInData.session.expires_in;
+      }
     } else {
       const { data, error } = await supabase.auth.signUp({
-        email: parsed.data.email,
+        email: normalizedEmail,
         password: parsed.data.password,
         options: { data: { name: parsed.data.name } },
       });
 
       if (error || !data.user) {
+        const isDuplicate = Boolean(error?.message?.toLowerCase().includes("already"));
+        const status = isDuplicate ? 409 : 400;
         return NextResponse.json(
           {
-            type: "signup_failed",
+            type: isDuplicate ? "conflict" : "signup_failed",
             title: error?.message ?? "Unable to create account.",
-            status: 400,
+            status,
             requestId,
           },
-          { status: 400, headers: { "X-Request-Id": requestId } },
+          { status, headers: { "X-Request-Id": requestId } },
         );
       }
 
       createdUserId = data.user.id;
       accessToken = data.session?.access_token ?? null;
+      if (typeof data.session?.expires_in === "number") {
+        expiresIn = data.session.expires_in;
+      }
     }
 
     const userId = `usr_${createdUserId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 14)}`;
@@ -97,7 +123,7 @@ export async function POST(req: NextRequest) {
     if (isDatabaseConfigured()) {
       await ensureDbUserAndWorkspace({
         userId,
-        email: parsed.data.email,
+        email: normalizedEmail,
         name: parsed.data.name,
         workspaceId,
         workspaceName,
@@ -110,7 +136,7 @@ export async function POST(req: NextRequest) {
         requiresEmailConfirmation: !accessToken,
         user: {
           id: userId,
-          email: parsed.data.email,
+          email: normalizedEmail,
           name: parsed.data.name,
           workspaceId,
           workspaceName,
@@ -120,13 +146,7 @@ export async function POST(req: NextRequest) {
     );
 
     if (accessToken) {
-      res.cookies.set(AUTH_COOKIE_NAME, accessToken, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
-      });
+      res.cookies.set(AUTH_COOKIE_NAME, accessToken, getAuthCookieOptions(expiresIn));
     }
 
     return res;

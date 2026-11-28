@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import {
   CheckCircle2,
@@ -11,7 +12,15 @@ import {
   AlertTriangle,
   GitBranch,
   ShieldCheck,
+  CloudUpload,
+  AlertCircle,
 } from "lucide-react";
+import {
+  extractErrorMessage,
+  handleUnauthorized,
+  safeJson,
+  type ApiErrorBody,
+} from "@/components/apiHelpers";
 
 interface PipelinePaper {
   id: string;
@@ -28,25 +37,64 @@ interface PipelinePaper {
 
 export default function PipelineMonitorPage() {
   const [papers, setPapers] = useState<PipelinePaper[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
-  async function load() {
-    const res = await fetch("/api/papers");
-    if (res.ok) {
-      const d = (await res.json()) as { items: PipelinePaper[] };
-      setPapers(d.items);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await fetch("/api/papers");
+      if (res.status === 401) {
+        await handleUnauthorized("/pipeline");
+        return;
+      }
+      const d = await safeJson<{ items?: PipelinePaper[] } & ApiErrorBody>(res);
+      if (!res.ok) {
+        setErrorMsg(extractErrorMessage(d, "Unable to load processing jobs."));
+        return;
+      }
+      setErrorMsg(null);
+      setPapers(d.items ?? []);
+    } catch {
+      setErrorMsg("Network error while loading pipeline status.");
+    } finally {
+      if (!silent) setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
+
+  const hasActiveJobs = papers.some(
+    (p) => p.status === "PROCESSING" || p.status === "UPLOADING" || p.status === "UPLOADED",
+  );
+
+  useEffect(() => {
+    if (!hasActiveJobs) return;
+    const timer = setInterval(() => {
+      void load(true);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [hasActiveJobs, load]);
 
   async function handleRetry(paperId: string) {
     setRetryingId(paperId);
+    setErrorMsg(null);
     try {
-      await fetch(`/api/papers/${paperId}/reprocess`, { method: "POST" });
-      await load();
+      const res = await fetch(`/api/papers/${paperId}/reprocess`, { method: "POST" });
+      if (res.status === 401) {
+        await handleUnauthorized("/pipeline");
+        return;
+      }
+      if (!res.ok) {
+        const d = await safeJson<ApiErrorBody>(res);
+        setErrorMsg(extractErrorMessage(d, "Retry failed. Please try again."));
+      }
+      await load(true);
+    } catch {
+      setErrorMsg("Network error while retrying ingestion.");
     } finally {
       setRetryingId(null);
     }
@@ -78,8 +126,22 @@ export default function PipelineMonitorPage() {
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
               Auto OCR Ready
             </Badge>
+            <Button variant="secondary" size="sm" onClick={() => void load()}>
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              <span>Refresh</span>
+            </Button>
           </div>
         </Card>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-sl-danger-soft border border-sl-danger/25 text-xs font-medium text-sl-on-danger-soft"
+          >
+            <AlertCircle className="w-4 h-4 text-sl-danger shrink-0" aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
         {/* Simple Processing Steps Strip */}
         <Card className="p-4 rounded-2xl overflow-x-auto">
@@ -103,40 +165,72 @@ export default function PipelineMonitorPage() {
 
         {/* Job Cards */}
         <section aria-label="Ingestion jobs" className="flex flex-col gap-4">
-          {papers.map((p) => (
-            <Card key={p.id} interactive className="p-5 flex flex-col gap-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <GitBranch className="w-4 h-4 text-sl-primary shrink-0" aria-hidden="true" />
-                  <h2 className="font-[family-name:var(--font-display)] text-base font-bold text-sl-ink truncate">
-                    {p.title}
-                  </h2>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="neutral" className="font-mono">
-                    parser: {p.parserUsed}
-                  </Badge>
-                  {p.status === "READY" && (
-                    <Badge tone="verified">
-                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      READY
-                    </Badge>
-                  )}
-                  {p.status === "PROCESSING" && (
-                    <Badge tone="accent">
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                      {p.stage} ({Math.round(p.progress * 100)}%)
-                    </Badge>
-                  )}
-                  {p.status === "FAILED" && (
-                    <Badge tone="danger">
-                      <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-                      {p.failureCode ?? "FAILED"}
-                    </Badge>
-                  )}
-                </div>
+          {loading ? (
+            [1, 2].map((n) => (
+              <Card key={n} className="p-5 h-32 animate-pulse flex flex-col gap-3">
+                <div className="h-4 w-1/3 bg-sl-subtle rounded" />
+                <div className="h-2 w-full bg-sl-subtle rounded-full" />
+                <div className="h-3 w-1/4 bg-sl-subtle rounded" />
+              </Card>
+            ))
+          ) : papers.length === 0 ? (
+            <Card className="p-10 text-center flex flex-col items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-sl-primary-soft text-sl-primary flex items-center justify-center">
+                <CloudUpload className="w-6 h-6" aria-hidden="true" />
               </div>
+              <h2 className="font-[family-name:var(--font-display)] text-base font-bold text-sl-ink">
+                No papers in the pipeline yet
+              </h2>
+              <p className="text-xs text-sl-muted max-w-sm">
+                Upload a research PDF from your library to watch text extraction, section detection,
+                and citation indexing progress in real time.
+              </p>
+              <Link
+                href="/library#drop-zone"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold transition-colors mt-1"
+              >
+                <CloudUpload className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Upload Your First PDF</span>
+              </Link>
+            </Card>
+          ) : (
+            papers.map((p) => (
+              <Card key={p.id} interactive className="p-5 flex flex-col gap-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <GitBranch className="w-4 h-4 text-sl-primary shrink-0" aria-hidden="true" />
+                    <h2 className="font-[family-name:var(--font-display)] text-base font-bold text-sl-ink truncate">
+                      {p.title}
+                    </h2>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="neutral" className="font-mono">
+                      parser: {p.parserUsed}
+                    </Badge>
+                    {p.status === "READY" && (
+                      <Badge tone="verified">
+                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        READY
+                      </Badge>
+                    )}
+                    {(p.status === "PROCESSING" ||
+                      p.status === "UPLOADING" ||
+                      p.status === "UPLOADED") && (
+                      <Badge tone="accent">
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        {p.stage} ({Math.round(p.progress * 100)}%)
+                      </Badge>
+                    )}
+                    {p.status === "FAILED" && (
+                      <Badge tone="danger">
+                        <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                        {p.failureCode ?? "FAILED"}
+                      </Badge>
+                    )}
+                    {p.status === "DELETING" && <Badge tone="warning">DELETING</Badge>}
+                  </div>
+                </div>
 
               <div className="w-full bg-sl-subtle border border-sl-border rounded-full h-2 overflow-hidden">
                 <div
@@ -186,7 +280,8 @@ export default function PipelineMonitorPage() {
                 )}
               </div>
             </Card>
-          ))}
+            ))
+          )}
         </section>
       </main>
     </div>

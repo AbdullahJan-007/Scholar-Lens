@@ -15,6 +15,12 @@ import {
   Lightbulb,
   FileSearch,
 } from "lucide-react";
+import {
+  extractErrorMessage,
+  handleUnauthorized,
+  safeJson,
+  type ApiErrorBody,
+} from "@/components/apiHelpers";
 
 interface ReadyPaperOption {
   id: string;
@@ -48,6 +54,7 @@ export default function ComparePage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [focusQuestion, setFocusQuestion] = useState("");
   const [loadingPapers, setLoadingPapers] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [comparing, setComparing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<ComparisonPayload | null>(null);
@@ -57,13 +64,22 @@ export default function ComparePage() {
     async function load() {
       try {
         const res = await fetch("/api/papers?status=READY");
-        if (res.ok) {
-          const data = (await res.json()) as { items: ReadyPaperOption[] };
-          setPapers(data.items);
-          if (data.items.length >= 2) {
-            setSelectedIds([data.items[0]!.id, data.items[1]!.id]);
-          }
+        if (res.status === 401) {
+          await handleUnauthorized("/compare");
+          return;
         }
+        const data = await safeJson<{ items?: ReadyPaperOption[] } & ApiErrorBody>(res);
+        if (!res.ok) {
+          setLoadError(extractErrorMessage(data, "Unable to load papers for comparison."));
+          return;
+        }
+        const items = data.items ?? [];
+        setPapers(items);
+        if (items.length >= 2) {
+          setSelectedIds([items[0]!.id, items[1]!.id]);
+        }
+      } catch {
+        setLoadError("Network error while loading your papers.");
       } finally {
         setLoadingPapers(false);
       }
@@ -97,9 +113,13 @@ export default function ComparePage() {
           ...(focusQuestion.trim() ? { focusQuestion: focusQuestion.trim() } : {}),
         }),
       });
-      const data = (await res.json()) as { comparison?: ComparisonPayload; title?: string };
+      if (res.status === 401) {
+        await handleUnauthorized("/compare");
+        return;
+      }
+      const data = await safeJson<{ comparison?: ComparisonPayload } & ApiErrorBody>(res);
       if (!res.ok || !data.comparison) {
-        setErrorMsg(data.title ?? "Comparison failed. Please try again.");
+        setErrorMsg(extractErrorMessage(data, "Comparison failed. Please try again."));
       } else {
         setResult(data.comparison);
       }
@@ -112,7 +132,8 @@ export default function ComparePage() {
 
   async function handleCopyMarkdown() {
     if (!result) return;
-    const header = `| Dimension | ${result.papers.map((p) => p.title).join(" | ")} |`;
+    const esc = (s: string) => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+    const header = `| Dimension | ${result.papers.map((p) => esc(p.title)).join(" | ")} |`;
     const sep = `| --- | ${result.papers.map(() => "---").join(" | ")} |`;
     const rows = result.matrix.map((row) => {
       const cells = row.cells.map((c) => {
@@ -120,9 +141,9 @@ export default function ComparePage() {
           c.citations.length > 0
             ? ` (${c.citations.map((ct) => `p.${ct.page}`).join(", ")})`
             : "";
-        return `${c.summary.replace(/\|/g, "\\|")}${citeStr}`;
+        return `${esc(c.summary)}${citeStr}`;
       });
-      return `| **${row.dimension}** | ${cells.join(" | ")} |`;
+      return `| **${esc(row.dimension)}** | ${cells.join(" | ")} |`;
     });
 
     const md = [
@@ -139,9 +160,13 @@ export default function ComparePage() {
       ...result.researchGaps.map((g) => `- ${g}`),
     ].join("\n");
 
-    await navigator.clipboard.writeText(md);
-    setCopiedMd(true);
-    setTimeout(() => setCopiedMd(false), 2500);
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopiedMd(true);
+      setTimeout(() => setCopiedMd(false), 2500);
+    } catch {
+      setErrorMsg("Unable to copy to clipboard. Please check browser clipboard permissions.");
+    }
   }
 
   return (
@@ -199,6 +224,14 @@ export default function ComparePage() {
                 <div key={n} className="h-24 rounded-xl bg-sl-subtle animate-pulse" />
               ))}
             </div>
+          ) : loadError ? (
+            <div
+              role="alert"
+              className="flex items-center gap-2 p-4 rounded-xl bg-sl-danger-soft border border-sl-danger/25 text-xs font-medium text-sl-on-danger-soft"
+            >
+              <AlertCircle className="w-4 h-4 text-sl-danger shrink-0" aria-hidden="true" />
+              <span>{loadError}</span>
+            </div>
           ) : papers.length < 2 ? (
             <div className="p-6 rounded-xl bg-sl-subtle border border-sl-border text-center text-sm text-sl-muted">
               Upload at least 2 research papers in your{" "}
@@ -211,16 +244,21 @@ export default function ComparePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {papers.map((paper) => {
                 const selected = selectedIds.includes(paper.id);
+                const maxReached = !selected && selectedIds.length >= 5;
                 return (
                   <button
                     key={paper.id}
                     type="button"
+                    disabled={maxReached}
+                    title={maxReached ? "Maximum 5 papers can be compared at once" : undefined}
                     onClick={() => togglePaper(paper.id)}
                     aria-pressed={selected}
-                    className={`text-left p-4 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
+                    className={`text-left p-4 rounded-xl border transition-all flex items-start gap-3 ${
                       selected
-                        ? "bg-sl-primary-soft/50 border-sl-primary shadow-[var(--sl-shadow-sm)]"
-                        : "bg-sl-subtle border-sl-border hover:border-sl-border-strong"
+                        ? "bg-sl-primary-soft/50 border-sl-primary shadow-[var(--sl-shadow-sm)] cursor-pointer"
+                        : maxReached
+                          ? "bg-sl-subtle border-sl-border opacity-55 cursor-not-allowed"
+                          : "bg-sl-subtle border-sl-border hover:border-sl-border-strong cursor-pointer"
                     }`}
                   >
                     <span
@@ -250,8 +288,10 @@ export default function ComparePage() {
           <form onSubmit={handleCompare} className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-sl-border">
             <input
               type="text"
+              maxLength={400}
               value={focusQuestion}
               onChange={(e) => setFocusQuestion(e.target.value)}
+              aria-label="Optional custom comparison focus"
               placeholder="Optional custom focus (e.g., Compare training cost, latency, and scaling limits)"
               className="flex-1 h-10 px-3.5 rounded-lg bg-sl-subtle border border-sl-border text-sm text-sl-ink outline-none focus:border-sl-primary"
             />
@@ -373,7 +413,7 @@ export default function ComparePage() {
                   {result.researchGaps.map((gap, idx) => (
                     <li key={idx} className="flex items-start gap-2">
                       <span className="font-mono text-xs font-bold text-sl-primary mt-0.5">
-                        0{idx + 1}.
+                        {String(idx + 1).padStart(2, "0")}.
                       </span>
                       <span>{gap}</span>
                     </li>

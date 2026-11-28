@@ -1,10 +1,20 @@
 import { DependencyUnavailableError } from "../errors";
+import { logger } from "../logger";
 import type {
   LlmCompletionRequest,
   LlmCompletionResponse,
   LlmProvider,
 } from "./llm";
 import type { EmbeddingProvider } from "./embedding";
+
+/**
+ * Strips optional markdown code fences (```json ... ```) from LLM JSON outputs.
+ */
+export function stripJsonFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);
+  return (fenced?.[1] ?? trimmed).trim();
+}
 
 /**
  * Native Google Gemini LLM Provider.
@@ -48,7 +58,7 @@ export class GeminiLlmProvider implements LlmProvider {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const model = attempt === 0 ? primaryModel : this.fallbackModel;
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.apiKey}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -70,7 +80,10 @@ export class GeminiLlmProvider implements LlmProvider {
 
         const res = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": this.apiKey,
+          },
           body: JSON.stringify(body),
           signal: controller.signal,
         });
@@ -78,13 +91,14 @@ export class GeminiLlmProvider implements LlmProvider {
         clearTimeout(timer);
 
         if (!res.ok) {
+          logger.warn({ model, status: res.status, attempt }, "Gemini LLM request failed");
           if (res.status >= 500 || res.status === 429) {
             if (attempt === 0) continue;
             this.recordFailure();
             throw new DependencyUnavailableError("gemini-llm-provider");
           }
           const errData = await res.text();
-          throw new Error(`Gemini API error (HTTP ${res.status}): ${errData}`);
+          throw new Error(`Gemini API error (HTTP ${res.status}): ${errData.slice(0, 200)}`);
         }
 
         const data = (await res.json()) as {
@@ -99,8 +113,9 @@ export class GeminiLlmProvider implements LlmProvider {
           };
         };
 
-        const content =
+        const rawContent =
           data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+        const content = req.jsonMode ? stripJsonFences(rawContent) : rawContent;
         this.consecutiveFailures = 0;
 
         return {
@@ -135,8 +150,8 @@ export class GeminiLlmProvider implements LlmProvider {
 }
 
 /**
- * Native Google Gemini text-embedding-004 Provider.
- * Generates 768-dimensional state-of-the-art academic embeddings.
+ * Native Google Gemini Embedding Provider.
+ * Generates 768-dimensional academic embeddings with automatic <=100-item batching.
  */
 export class GeminiEmbeddingProvider implements EmbeddingProvider {
   public readonly name = "gemini-embedding";
@@ -155,39 +170,56 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
   async embedBatch(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:batchEmbedContents?key=${this.apiKey}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 35_000);
+    // Google batchEmbedContents caps each request at 100 items
+    const MAX_BATCH = 100;
+    const allVectors: number[][] = [];
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:batchEmbedContents`;
 
-    try {
-      const requests = texts.map((text) => ({
-        model: `models/${this.model}`,
-        content: { parts: [{ text }] },
-        outputDimensionality: this.dimensions,
-      }));
+    for (let offset = 0; offset < texts.length; offset += MAX_BATCH) {
+      const slice = texts.slice(offset, offset + MAX_BATCH);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 35_000);
 
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requests }),
-        signal: controller.signal,
-      });
+      try {
+        const requests = slice.map((text) => ({
+          model: `models/${this.model}`,
+          content: { parts: [{ text }] },
+          outputDimensionality: this.dimensions,
+        }));
 
-      clearTimeout(timer);
+        const res = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": this.apiKey,
+          },
+          body: JSON.stringify({ requests }),
+          signal: controller.signal,
+        });
 
-      if (!res.ok) {
+        clearTimeout(timer);
+
+        if (!res.ok) {
+          logger.warn({ model: this.model, status: res.status }, "Gemini embedding batch failed");
+          throw new DependencyUnavailableError("gemini-embedding-provider");
+        }
+
+        const data = (await res.json()) as {
+          embeddings?: Array<{ values?: number[] }>;
+        };
+
+        const batchVectors = (data.embeddings ?? []).map((e) => e.values ?? []);
+        if (batchVectors.length !== slice.length) {
+          throw new DependencyUnavailableError("gemini-embedding-provider");
+        }
+        allVectors.push(...batchVectors);
+      } catch (err) {
+        clearTimeout(timer);
+        if (err instanceof DependencyUnavailableError) throw err;
         throw new DependencyUnavailableError("gemini-embedding-provider");
       }
-
-      const data = (await res.json()) as {
-        embeddings?: Array<{ values?: number[] }>;
-      };
-
-      return (data.embeddings ?? []).map((e) => e.values ?? []);
-    } catch (err) {
-      clearTimeout(timer);
-      if (err instanceof DependencyUnavailableError) throw err;
-      throw new DependencyUnavailableError("gemini-embedding-provider");
     }
+
+    return allVectors;
   }
 }

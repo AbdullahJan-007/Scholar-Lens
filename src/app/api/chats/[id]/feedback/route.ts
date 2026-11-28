@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getRuntime } from "@/shared/runtime";
 import { resolveSession } from "@/shared/auth";
 import { assertAuthorized } from "@/modules/identity";
-import { NotFoundError, ValidationError, toErrorResponse } from "@/shared/errors";
+import { NotFoundError, ValidationError, readJsonBody, toErrorResponse } from "@/shared/errors";
 
 const feedbackSchema = z
   .object({
@@ -32,17 +32,21 @@ export async function POST(
       ownerUserId: paper.uploadedById,
     });
 
-    const body: unknown = await req.json();
+    const body = await readJsonBody(req);
     const parsed = feedbackSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(parsed.error.flatten().fieldErrors);
     }
 
-    await runtime.setMessageFeedback(
-      parsed.data.messageId,
-      parsed.data.rating,
-      parsed.data.reason,
-    );
+    const updated = await runtime.setMessageFeedback({
+      messageId: parsed.data.messageId,
+      paperId,
+      workspaceId: paper.workspaceId,
+      userId: session.userId,
+      rating: parsed.data.rating,
+      reason: parsed.data.reason,
+    });
+    if (!updated) throw new NotFoundError();
 
     return NextResponse.json(
       { saved: true, messageId: parsed.data.messageId, rating: parsed.data.rating },

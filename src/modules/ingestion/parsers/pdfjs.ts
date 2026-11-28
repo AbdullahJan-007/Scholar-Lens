@@ -11,19 +11,23 @@ export async function parsePdfWithPdfjs(
   pdfBuffer: Buffer,
   fallbackTitle: string,
 ): Promise<ParsedDocument> {
+  let loadingTask: { destroy?: () => Promise<void> } | null = null;
   try {
     // Dynamic import to prevent bundler SSR issues on client
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const pdfjsLib: any = await import("pdfjs-dist/legacy/build/pdf.mjs");
 
     const uint8Array = new Uint8Array(pdfBuffer);
-    const loadingTask = pdfjsLib.getDocument({
+    loadingTask = pdfjsLib.getDocument({
       data: uint8Array,
       isEvalSupported: false,
       useSystemFonts: true,
+      useWorkerFetch: false,
+      disableFontFace: true,
+      verbosity: 0,
     });
 
-    const doc = await loadingTask.promise;
+    const doc = await (loadingTask as { promise: Promise<{ numPages: number; getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: Array<Record<string, unknown>> }> }> }> }).promise;
     const pageCount = doc.numPages;
     const sections: ParsedSectionInput[] = [];
 
@@ -81,6 +85,7 @@ export async function parsePdfWithPdfjs(
     const cleanTitle =
       fallbackTitle.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim() ||
       "Uploaded Manuscript";
+    const fallbackBody = normalizeAcademicText(currentSectionText.join(" "));
 
     return {
       title: cleanTitle,
@@ -88,19 +93,21 @@ export async function parsePdfWithPdfjs(
       abstract: sections[0]?.text.slice(0, 300),
       pageCount,
       parserUsed: "pdfjs-fallback",
-      parseQuality: sections.length > 1 ? 0.88 : 0.65,
+      parseQuality: sections.length > 1 ? 0.88 : sections.length === 1 ? 0.65 : 0.2,
       sections:
         sections.length > 0
           ? sections
-          : [
-              {
-                title: "Body",
-                pageStart: 1,
-                pageEnd: pageCount,
-                text: normalizeAcademicText(currentSectionText.join(" ") || cleanTitle),
-                kind: "TEXT",
-              },
-            ],
+          : fallbackBody.length > 0
+            ? [
+                {
+                  title: "Body",
+                  pageStart: 1,
+                  pageEnd: pageCount,
+                  text: fallbackBody,
+                  kind: "TEXT",
+                },
+              ]
+            : [],
       references: [],
     };
   } catch {
@@ -111,24 +118,29 @@ export async function parsePdfWithPdfjs(
       .filter((s) => /[A-Za-z]{3,}/.test(s));
 
     const extracted = normalizeAcademicText(textMatches.join(" "));
-    const cleanTitle = fallbackTitle.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ");
+    const cleanTitle = fallbackTitle.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim() || "Uploaded Manuscript";
 
     return {
       title: cleanTitle,
       authors: [],
-      pageCount: 1,
+      pageCount: Math.max(1, (raw.match(/\/Type\s*\/Page\b/g) ?? []).length),
       parserUsed: "pdfjs-fallback",
-      parseQuality: 0.5,
-      sections: [
-        {
-          title: "Body",
-          pageStart: 1,
-          pageEnd: 1,
-          text: extracted || `Extracted manuscript content for ${cleanTitle}.`,
-          kind: "TEXT",
-        },
-      ],
+      parseQuality: extracted.length >= 40 ? 0.5 : 0.1,
+      sections:
+        extracted.length >= 40
+          ? [
+              {
+                title: "Body",
+                pageStart: 1,
+                pageEnd: 1,
+                text: extracted,
+                kind: "TEXT",
+              },
+            ]
+          : [],
       references: [],
     };
+  } finally {
+    await loadingTask?.destroy?.().catch(() => {});
   }
 }

@@ -16,6 +16,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: process.env.DOCKER_BUILD === "true" ? "standalone" : undefined,
+  serverExternalPackages: ["pdfjs-dist"],
   poweredByHeader: false,
   async headers() {
     return [

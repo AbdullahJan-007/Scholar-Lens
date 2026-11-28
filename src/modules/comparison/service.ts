@@ -1,5 +1,6 @@
 import type { LlmProvider } from "@/shared/adapters/llm";
 import type { EmbeddingProvider } from "@/shared/adapters/embedding";
+import { stripJsonFences } from "@/shared/adapters/gemini";
 import { getEnv } from "@/shared/env";
 import {
   retrieveGroundedChunks,
@@ -208,7 +209,7 @@ Rules:
         jsonMode: true,
       });
 
-      const parsed = JSON.parse(completion.content) as {
+      const parsed = JSON.parse(stripJsonFences(completion.content)) as {
         matrix?: Array<{
           dimension?: string;
           cells?: Array<{ paperId?: string; summary?: string; insufficientEvidence?: boolean }>;

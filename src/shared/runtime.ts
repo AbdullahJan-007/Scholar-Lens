@@ -94,7 +94,30 @@ export interface ChatMessageRecord {
   confidence?: ConfidenceLevel;
   insufficientEvidence?: boolean;
   latencyMs?: number;
+  feedbackRating?: "UP" | "DOWN";
   createdAt: string;
+}
+
+const SAFE_FAILURE_CODES = new Set([
+  "FAILED_VALIDATION",
+  "FAILED_MALWARE",
+  "FAILED_PARSING",
+  "FAILED_OCR",
+  "FAILED_EMBEDDING",
+]);
+
+function sanitizeFailureReason(err: unknown): { failureCode: string; failureReason: string } {
+  const typed = err as (Error & { failureCode?: string }) | undefined;
+  if (typed?.failureCode && SAFE_FAILURE_CODES.has(typed.failureCode)) {
+    return {
+      failureCode: typed.failureCode,
+      failureReason: typed.message || "Document processing failed.",
+    };
+  }
+  return {
+    failureCode: "FAILED_PARSING",
+    failureReason: "Document processing failed due to an internal error. Please retry.",
+  };
 }
 
 export interface AuditRecord {
@@ -412,13 +435,14 @@ class ScholarLensRuntime {
 
   async getPaperChunks(
     paperId: string,
+    workspaceId?: string,
   ): Promise<Array<{ id: string; sectionTitle: string; pageStart: number; pageEnd: number; content: string }>> {
     await this.ensureSeeded();
     if (this.dbEnabled) {
-      return dbGetPaperChunks(paperId);
+      return dbGetPaperChunks(paperId, workspaceId);
     }
     return this.chunks
-      .filter((c) => c.paperId === paperId)
+      .filter((c) => c.paperId === paperId && (!workspaceId || c.workspaceId === workspaceId))
       .map((c) => ({
         id: c.id,
         sectionTitle: c.sectionTitle,
@@ -501,36 +525,56 @@ class ScholarLensRuntime {
     return record;
   }
 
-  async addPaperToCollection(collectionId: string, paperId: string): Promise<void> {
-    if (this.dbEnabled) {
-      await dbAddPaperToCollection(collectionId, paperId);
-      return;
-    }
-    const col = this.collections.get(collectionId);
-    if (col && !col.paperIds.includes(paperId)) {
-      col.paperIds.push(paperId);
-    }
-  }
-
-  async removePaperFromCollection(collectionId: string, paperId: string): Promise<void> {
-    if (this.dbEnabled) {
-      await dbRemovePaperFromCollection(collectionId, paperId);
-      return;
-    }
-    const col = this.collections.get(collectionId);
-    if (col) {
-      col.paperIds = col.paperIds.filter((id) => id !== paperId);
-    }
-  }
-
-  async setMessageFeedback(
-    messageId: string,
-    rating: "UP" | "DOWN",
-    reason?: string,
+  async addPaperToCollection(
+    workspaceId: string,
+    collectionId: string,
+    paperId: string,
   ): Promise<boolean> {
     if (this.dbEnabled) {
-      return dbSetMessageFeedback(messageId, rating, reason);
+      return dbAddPaperToCollection(workspaceId, collectionId, paperId);
     }
+    const col = this.collections.get(collectionId);
+    if (!col || col.workspaceId !== workspaceId) return false;
+    if (!col.paperIds.includes(paperId)) {
+      col.paperIds.push(paperId);
+    }
+    return true;
+  }
+
+  async removePaperFromCollection(
+    workspaceId: string,
+    collectionId: string,
+    paperId: string,
+  ): Promise<boolean> {
+    if (this.dbEnabled) {
+      return dbRemovePaperFromCollection(workspaceId, collectionId, paperId);
+    }
+    const col = this.collections.get(collectionId);
+    if (!col || col.workspaceId !== workspaceId) return false;
+    col.paperIds = col.paperIds.filter((id) => id !== paperId);
+    return true;
+  }
+
+  async setMessageFeedback(params: {
+    messageId: string;
+    paperId: string;
+    workspaceId: string;
+    userId: string;
+    rating: "UP" | "DOWN";
+    reason?: string;
+  }): Promise<boolean> {
+    if (this.dbEnabled) {
+      return dbSetMessageFeedback(params);
+    }
+    const list = this.messages.get(params.paperId) ?? [];
+    const target = list.find(
+      (m) =>
+        m.id === params.messageId &&
+        m.workspaceId === params.workspaceId &&
+        m.userId === params.userId,
+    );
+    if (!target) return false;
+    target.feedbackRating = params.rating;
     return true;
   }
 
@@ -602,10 +646,10 @@ class ScholarLensRuntime {
         }).catch(() => {});
       }
     } catch (err) {
-      const typed = err as Error & { failureCode?: string };
+      const safe = sanitizeFailureReason(err);
       paper.status = "FAILED";
-      paper.failureCode = typed.failureCode ?? "FAILED_PARSING";
-      paper.failureReason = typed.message;
+      paper.failureCode = safe.failureCode;
+      paper.failureReason = safe.failureReason;
       paper.updatedAt = new Date().toISOString();
       if (this.dbEnabled) {
         await dbUpsertPaperWithChunks(paper, [], this.embedder.model).catch(() => {});
@@ -720,10 +764,10 @@ class ScholarLensRuntime {
 
       this.recordAudit(params.workspaceId, params.userId, "PAPER_UPLOADED", paperId);
     } catch (err) {
-      const typed = err as Error & { failureCode?: string };
+      const safe = sanitizeFailureReason(err);
       paper.status = "FAILED";
-      paper.failureCode = typed.failureCode ?? "FAILED_PARSING";
-      paper.failureReason = typed.message;
+      paper.failureCode = safe.failureCode;
+      paper.failureReason = safe.failureReason;
       paper.updatedAt = new Date().toISOString();
       if (this.dbEnabled) {
         await dbUpsertPaperWithChunks(paper, [], this.embedder.model).catch(() => {});
@@ -835,10 +879,10 @@ class ScholarLensRuntime {
 
       this.recordAudit(params.workspaceId, params.userId, "PAPER_UPLOADED", params.paperId);
     } catch (err) {
-      const typed = err as Error & { failureCode?: string };
+      const safe = sanitizeFailureReason(err);
       paper.status = "FAILED";
-      paper.failureCode = typed.failureCode ?? "FAILED_PARSING";
-      paper.failureReason = typed.message;
+      paper.failureCode = safe.failureCode;
+      paper.failureReason = safe.failureReason;
       paper.updatedAt = new Date().toISOString();
       if (this.dbEnabled) {
         await dbUpsertPaperWithChunks(paper, [], this.embedder.model).catch(() => {});

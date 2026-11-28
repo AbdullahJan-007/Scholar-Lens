@@ -58,7 +58,7 @@ export class PgVectorSearchSource implements VectorSearchSource {
         c.embedding::text AS embedding_text,
         (1 - (c.embedding <=> ${vectorLiteral}::extensions.vector))::float AS similarity
       FROM paper_chunks c
-      INNER JOIN papers p ON p.id = c.paper_id
+      INNER JOIN papers p ON p.id = c.paper_id AND p.workspace_id = ${workspaceId}
       WHERE c.workspace_id = ${workspaceId}
         AND c.paper_id = ANY(${paperIds}::text[])
         AND c.embedding IS NOT NULL

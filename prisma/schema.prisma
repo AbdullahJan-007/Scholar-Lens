@@ -94,21 +94,6 @@ enum PaperVisibility {
   WORKSPACE
 }
 
-enum ProcessingStage {
-  VALIDATING
-  SCANNING
-  EXTRACTING
-  OCR
-  NORMALIZING
-  SECTIONING
-  REFERENCES
-  METADATA
-  CHUNKING
-  EMBEDDING
-  INDEXING
-  FINALIZING
-}
-
 enum FailureCode {
   FAILED_VALIDATION
   FAILED_MALWARE
@@ -153,15 +138,14 @@ model Paper {
   uploader    User              @relation(fields: [uploadedById], references: [id])
   sections    PaperSection[]
   chunks      PaperChunk[]
-  references  PaperReference[]
   summaries   PaperSummary[]
-  jobs        IngestionJob[]
   collections CollectionPaper[]
   chats       Chat[]
 
   @@unique([workspaceId, fileHash])
   @@index([workspaceId, status])
   @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([uploadedById])
   @@map("papers")
 }
 
@@ -208,22 +192,6 @@ model PaperChunk {
   @@map("paper_chunks")
 }
 
-model PaperReference {
-  id      String  @id @default(cuid())
-  paperId String  @map("paper_id")
-  rawText String  @map("raw_text")
-  title   String?
-  authors Json?
-  year    Int?
-  doi     String?
-  url     String?
-
-  paper Paper @relation(fields: [paperId], references: [id], onDelete: Cascade)
-
-  @@index([paperId])
-  @@map("paper_references")
-}
-
 model PaperSummary {
   id            String   @id @default(cuid())
   paperId       String   @map("paper_id")
@@ -237,38 +205,6 @@ model PaperSummary {
 
   @@unique([paperId, promptVersion])
   @@map("paper_summaries")
-}
-
-enum JobStatus {
-  QUEUED
-  RUNNING
-  COMPLETED
-  FAILED
-  CANCELLED
-}
-
-model IngestionJob {
-  id                  String           @id @default(cuid())
-  paperId             String           @map("paper_id")
-  bullJobId           String?          @map("bull_job_id")
-  status              JobStatus        @default(QUEUED)
-  currentStage        ProcessingStage? @map("current_stage")
-  lastSuccessfulStage ProcessingStage? @map("last_successful_stage")
-  progress            Float            @default(0)
-  attempts            Int              @default(0)
-  failureCode         FailureCode?     @map("failure_code")
-  lastError           String?          @map("last_error")
-  heartbeatAt         DateTime?        @map("heartbeat_at")
-  startedAt           DateTime?        @map("started_at")
-  completedAt         DateTime?        @map("completed_at")
-  createdAt           DateTime         @default(now()) @map("created_at")
-  updatedAt           DateTime         @updatedAt @map("updated_at")
-
-  paper Paper @relation(fields: [paperId], references: [id], onDelete: Cascade)
-
-  @@index([paperId, createdAt(sort: Desc)])
-  @@index([status, heartbeatAt])
-  @@map("ingestion_jobs")
 }
 
 // ---------------------------------------------------------------------------
@@ -300,6 +236,7 @@ model CollectionPaper {
   paper      Paper      @relation(fields: [paperId], references: [id], onDelete: Cascade)
 
   @@id([collectionId, paperId])
+  @@index([paperId])
   @@map("collection_papers")
 }
 
@@ -348,6 +285,7 @@ model Chat {
   messages   ChatMessage[]
 
   @@index([workspaceId, userId, createdAt(sort: Desc)])
+  @@index([paperId, workspaceId, userId])
   @@map("chats")
 }
 

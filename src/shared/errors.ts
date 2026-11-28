@@ -126,6 +126,14 @@ export class DependencyUnavailableError extends AppError {
   }
 }
 
+export async function readJsonBody(req: Request): Promise<unknown> {
+  try {
+    return await req.json();
+  } catch {
+    throw new ValidationError({ body: ["Malformed or missing JSON request body"] });
+  }
+}
+
 export function toErrorResponse(
   error: unknown,
   requestId: string,

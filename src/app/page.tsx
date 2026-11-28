@@ -388,12 +388,20 @@ export default function LandingPage() {
             <span>· Understand research papers with evidence.</span>
           </div>
           <div className="flex items-center gap-6">
-            <Link href="/sign-in" className="hover:text-sl-ink transition-colors">
-              Sign In
-            </Link>
-            <Link href="/sign-in?mode=signup" className="hover:text-sl-ink transition-colors">
-              Create Account
-            </Link>
+            {authenticated ? (
+              <Link href="/library" className="hover:text-sl-ink transition-colors font-medium">
+                Open Library
+              </Link>
+            ) : (
+              <>
+                <Link href="/sign-in" className="hover:text-sl-ink transition-colors">
+                  Sign In
+                </Link>
+                <Link href="/sign-in?mode=signup" className="hover:text-sl-ink transition-colors">
+                  Create Account
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </footer>

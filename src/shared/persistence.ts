@@ -36,17 +36,42 @@ export async function ensureDbUserAndWorkspace(params: {
   workspaceName: string;
 }): Promise<void> {
   const prisma = getPrisma();
+  const normalizedEmail = params.email.trim().toLowerCase();
 
-  await prisma.user.upsert({
+  const existingById = await prisma.user.findUnique({
     where: { id: params.userId },
-    update: { name: params.name },
-    create: {
-      id: params.userId,
-      clerkId: `auth_${params.userId}`,
-      email: params.email,
-      name: params.name,
-    },
+    select: { id: true },
   });
+
+  if (existingById) {
+    await prisma.user.update({
+      where: { id: params.userId },
+      data: { name: params.name },
+    });
+  } else {
+    // Handle existing email conflict gracefully (e.g. account re-created with new Supabase UUID)
+    const conflictingEmailUser = await prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true },
+    });
+    if (conflictingEmailUser && conflictingEmailUser.id !== params.userId) {
+      await prisma.user.update({
+        where: { id: conflictingEmailUser.id },
+        data: { email: `archived+${conflictingEmailUser.id}@scholarlens.local` },
+      });
+    }
+
+    await prisma.user.upsert({
+      where: { id: params.userId },
+      update: { name: params.name },
+      create: {
+        id: params.userId,
+        clerkId: `auth_${params.userId}`,
+        email: normalizedEmail,
+        name: params.name,
+      },
+    });
+  }
 
   await prisma.workspace.upsert({
     where: { id: params.workspaceId },
@@ -182,10 +207,11 @@ export async function dbFindDuplicatePaper(
 
 export async function dbGetPaperChunks(
   paperId: string,
+  workspaceId?: string,
 ): Promise<Array<{ id: string; sectionTitle: string; pageStart: number; pageEnd: number; content: string }>> {
   const prisma = getPrisma();
   const rows = await prisma.paperChunk.findMany({
-    where: { paperId },
+    where: workspaceId ? { paperId, workspaceId } : { paperId },
     orderBy: { chunkIndex: "asc" },
     select: {
       id: true,
@@ -282,14 +308,19 @@ export async function dbUpsertPaperWithChunks(
       })),
     });
 
-    // Store 768-dim pgvector embeddings via parameterized SQL (SEC-04 compliant)
-    for (const c of chunks) {
-      if (c.embedding.length > 0) {
-        const vec = formatVectorLiteral(c.embedding);
-        await prisma.$executeRaw(
-          Prisma.sql`UPDATE paper_chunks SET embedding = ${vec}::extensions.vector WHERE id = ${c.id}`,
-        );
-      }
+    // Batch-store 768-dim pgvector embeddings via parameterized SQL (SEC-04 compliant)
+    const embeddedChunks = chunks.filter((c) => c.embedding.length > 0);
+    const VECTOR_BATCH = 50;
+    for (let i = 0; i < embeddedChunks.length; i += VECTOR_BATCH) {
+      const batch = embeddedChunks.slice(i, i + VECTOR_BATCH);
+      const values = Prisma.join(
+        batch.map(
+          (c) => Prisma.sql`(${c.id}, ${formatVectorLiteral(c.embedding)}::extensions.vector)`,
+        ),
+      );
+      await prisma.$executeRaw(
+        Prisma.sql`UPDATE paper_chunks AS c SET embedding = v.emb FROM (VALUES ${values}) AS v(id, emb) WHERE c.id = v.id AND c.paper_id = ${paper.id}`,
+      );
     }
   }
 }
@@ -327,6 +358,7 @@ export async function dbGetChatMessages(
     confidence: (m.confidence ?? undefined) as ConfidenceLevel | undefined,
     insufficientEvidence: m.insufficientEvidence,
     latencyMs: m.latencyMs ?? undefined,
+    feedbackRating: (m.feedbackRating ?? undefined) as "UP" | "DOWN" | undefined,
     createdAt: m.createdAt.toISOString(),
   }));
 }
@@ -479,36 +511,65 @@ export async function dbCreateCollection(params: {
   };
 }
 
-export async function dbAddPaperToCollection(collectionId: string, paperId: string): Promise<void> {
+export async function dbAddPaperToCollection(
+  workspaceId: string,
+  collectionId: string,
+  paperId: string,
+): Promise<boolean> {
   const prisma = getPrisma();
+  const collection = await prisma.collection.findFirst({
+    where: { id: collectionId, workspaceId },
+    select: { id: true },
+  });
+  if (!collection) return false;
+
   await prisma.collectionPaper.upsert({
     where: { collectionId_paperId: { collectionId, paperId } },
     update: {},
     create: { collectionId, paperId },
   });
+  return true;
 }
 
 export async function dbRemovePaperFromCollection(
+  workspaceId: string,
   collectionId: string,
   paperId: string,
-): Promise<void> {
+): Promise<boolean> {
   const prisma = getPrisma();
+  const collection = await prisma.collection.findFirst({
+    where: { id: collectionId, workspaceId },
+    select: { id: true },
+  });
+  if (!collection) return false;
+
   await prisma.collectionPaper.deleteMany({
     where: { collectionId, paperId },
   });
+  return true;
 }
 
-export async function dbSetMessageFeedback(
-  messageId: string,
-  rating: "UP" | "DOWN",
-  reason?: string,
-): Promise<boolean> {
+export async function dbSetMessageFeedback(params: {
+  messageId: string;
+  paperId: string;
+  workspaceId: string;
+  userId: string;
+  rating: "UP" | "DOWN";
+  reason?: string;
+}): Promise<boolean> {
   const prisma = getPrisma();
   const res = await prisma.chatMessage.updateMany({
-    where: { id: messageId },
+    where: {
+      id: params.messageId,
+      chat: {
+        paperId: params.paperId,
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+      },
+    },
     data: {
-      feedbackRating: rating,
-      feedbackReason: reason ?? null,
+      feedbackRating: params.rating,
+      feedbackReason: params.reason ?? null,
     },
   });
   return res.count > 0;

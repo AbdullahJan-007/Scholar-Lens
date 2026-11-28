@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getRuntime } from "@/shared/runtime";
-import { resolveSession } from "@/shared/auth";
+import { ensureSessionProvisioned, resolveSession } from "@/shared/auth";
 import { assertAuthorized } from "@/modules/identity";
-import { ValidationError, toErrorResponse } from "@/shared/errors";
+import { ValidationError, readJsonBody, toErrorResponse } from "@/shared/errors";
 
 const createCollectionSchema = z
   .object({
@@ -33,13 +33,15 @@ export async function POST(req: NextRequest) {
   try {
     const runtime = getRuntime();
     const session = await resolveSession(req);
-    assertAuthorized(session.membership, "paper:upload", { workspaceId: session.workspaceId });
+    assertAuthorized(session.membership, "collection:manage", { workspaceId: session.workspaceId });
 
-    const body: unknown = await req.json();
+    const body = await readJsonBody(req);
     const parsed = createCollectionSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(parsed.error.flatten().fieldErrors);
     }
+
+    await ensureSessionProvisioned(session);
 
     const collection = await runtime.createCollection({
       workspaceId: session.workspaceId,

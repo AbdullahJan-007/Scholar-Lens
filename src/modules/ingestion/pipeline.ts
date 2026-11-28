@@ -96,6 +96,15 @@ export async function runIngestionPipeline(
     }
   }
 
+  if (document.sections.length === 0) {
+    const err = new Error(
+      "No readable text could be extracted from this PDF. If this is a scanned manuscript, ensure Gemini OCR is enabled.",
+    ) as Error & { failureCode?: string; retryable?: boolean };
+    err.failureCode = "FAILED_PARSING";
+    err.retryable = false;
+    throw err;
+  }
+
   await report("NORMALIZING", 0.45);
   await report("SECTIONING", 0.55);
   await report("REFERENCES", 0.62);

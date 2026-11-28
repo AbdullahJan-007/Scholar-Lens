@@ -75,6 +75,8 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setMobileOpen(false);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -82,7 +84,10 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
   }, []);
 
   useEffect(() => {
-    if (cachedSession?.authenticated) return;
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
     let active = true;
     fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
@@ -96,14 +101,20 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [pathname]);
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    cachedSession = null;
-    setSession(null);
-    router.push("/sign-in");
-    router.refresh();
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Proceed to clear local session and redirect even if logout request fails
+    } finally {
+      cachedSession = null;
+      setSession(null);
+      setMobileOpen(false);
+      router.push("/sign-in");
+      router.refresh();
+    }
   }
 
   const workspaceLabel = session?.user?.workspaceName ?? "Research Workspace";
@@ -270,6 +281,43 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
                 </Link>
               );
             })}
+
+            <div className="my-1.5 border-t border-sl-border" />
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                setCmdOpen(true);
+              }}
+              className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium text-sl-muted hover:bg-sl-subtle hover:text-sl-ink cursor-pointer"
+            >
+              <Search className="w-4 h-4" aria-hidden="true" />
+              <span>Quick Search</span>
+            </button>
+
+            {session?.authenticated && session.user ? (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-sl-subtle mt-1">
+                <span className="text-xs text-sl-muted truncate">{session.user.email}</span>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-sl-surface border border-sl-border text-xs font-semibold text-sl-ink hover:bg-sl-hover cursor-pointer shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5 text-sl-muted" aria-hidden="true" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/sign-in"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-semibold text-sl-primary hover:bg-sl-primary-soft"
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <span>Sign In</span>
+              </Link>
+            )}
           </nav>
         )}
       </header>

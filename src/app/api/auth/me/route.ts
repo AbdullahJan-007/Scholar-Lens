@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { resolveOptionalSession } from "@/shared/auth";
+import {
+  AUTH_COOKIE_NAME,
+  getAuthCookieOptions,
+  resolveOptionalSession,
+} from "@/shared/auth";
 
 export async function GET(req: NextRequest) {
   const session = await resolveOptionalSession(req);
   if (!session) {
-    return NextResponse.json({ authenticated: false, user: null });
+    const res = NextResponse.json({ authenticated: false, user: null });
+    if (req.cookies.get(AUTH_COOKIE_NAME)?.value) {
+      res.cookies.set(AUTH_COOKIE_NAME, "", getAuthCookieOptions(0));
+    }
+    return res;
   }
 
   return NextResponse.json({

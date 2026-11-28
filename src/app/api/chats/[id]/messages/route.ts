@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getRuntime } from "@/shared/runtime";
-import { resolveSession } from "@/shared/auth";
+import { ensureSessionProvisioned, resolveSession } from "@/shared/auth";
 import { assertAuthorized } from "@/modules/identity";
 import { askGroundedQuestion } from "@/modules/chat";
 import {
   NotFoundError,
   PaperNotReadyError,
   ValidationError,
+  readJsonBody,
   toErrorResponse,
 } from "@/shared/errors";
 import { globalRateLimiter } from "@/shared/rateLimit";
@@ -75,11 +76,13 @@ export async function POST(
 
     globalRateLimiter.enforce(`qa:${session.userId}`, 30, 60 * 1000);
 
-    const body: unknown = await req.json();
+    const body = await readJsonBody(req);
     const parsed = askSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(parsed.error.flatten().fieldErrors);
     }
+
+    await ensureSessionProvisioned(session);
 
     const userMsg = {
       id: `msg_${randomUUID().slice(0, 8)}`,

@@ -88,14 +88,18 @@ export class SupabaseObjectStorage implements ObjectStorage {
 
   async headObject(key: string): Promise<ObjectMetadata | null> {
     try {
-      const { data, error } = await this.supabase.storage.from(this.bucketName).list("", {
-        search: key.split("/").pop(),
+      const lastSlash = key.lastIndexOf("/");
+      const dir = lastSlash >= 0 ? key.slice(0, lastSlash) : "";
+      const fileName = lastSlash >= 0 ? key.slice(lastSlash + 1) : key;
+      const { data, error } = await this.supabase.storage.from(this.bucketName).list(dir, {
+        search: fileName,
       });
       if (error || !data || data.length === 0) return null;
-      const file = data[0];
+      const file = data.find((entry) => entry.name === fileName);
+      if (!file) return null;
       return {
-        contentLength: file?.metadata?.size ?? 0,
-        contentType: file?.metadata?.mimetype ?? "application/pdf",
+        contentLength: file.metadata?.size ?? 0,
+        contentType: file.metadata?.mimetype ?? "application/pdf",
       };
     } catch {
       return null;

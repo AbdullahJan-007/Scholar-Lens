@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -14,25 +14,45 @@ import {
   CheckCircle2,
   Loader2,
   ArrowLeft,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useTheme } from "@/components/ui/ThemeProvider";
 import { Button } from "@/components/ui/Button";
+import { extractErrorMessage, safeJson, type ApiErrorBody } from "@/components/apiHelpers";
 
 function SignInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { theme, toggleTheme } = useTheme();
 
-  const initialMode = searchParams.get("mode") === "signup" ? "signup" : "signin";
-  const nextPath = searchParams.get("next") || "/library";
+  const urlMode = searchParams.get("mode");
+  const initialMode = urlMode === "signup" ? "signup" : "signin";
+  const rawNext = searchParams.get("next") || "/library";
+  const safeNextPath = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/library";
 
   const [mode, setMode] = useState<"signin" | "signup" | "reset">(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (urlMode === "signup") {
+      setMode("signup");
+    } else if (urlMode === "signin") {
+      setMode("signin");
+    }
+  }, [urlMode]);
+
+  function switchMode(next: "signin" | "signup" | "reset") {
+    setMode(next);
+    setErrorMsg(null);
+    setInfoMsg(null);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -47,9 +67,9 @@ function SignInContent() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email }),
         });
-        const data = (await res.json()) as { message?: string; title?: string };
+        const data = await safeJson<{ message?: string } & ApiErrorBody>(res);
         if (!res.ok) {
-          setErrorMsg(data.title ?? "Unable to send password reset email.");
+          setErrorMsg(extractErrorMessage(data, "Unable to send password reset email."));
           return;
         }
         setInfoMsg(
@@ -68,15 +88,15 @@ function SignInContent() {
         body: JSON.stringify(payload),
       });
 
-      const data = (await res.json()) as {
-        authenticated?: boolean;
-        requiresEmailConfirmation?: boolean;
-        title?: string;
-        detail?: string;
-      };
+      const data = await safeJson<
+        {
+          authenticated?: boolean;
+          requiresEmailConfirmation?: boolean;
+        } & ApiErrorBody
+      >(res);
 
       if (!res.ok) {
-        setErrorMsg(data.title ?? data.detail ?? "Invalid email or password. Please try again.");
+        setErrorMsg(extractErrorMessage(data, "Invalid email or password. Please try again."));
         return;
       }
 
@@ -86,7 +106,7 @@ function SignInContent() {
         return;
       }
 
-      router.push(nextPath.startsWith("/") ? nextPath : "/library");
+      router.push(safeNextPath);
       router.refresh();
     } catch {
       setErrorMsg("Unable to connect right now. Please try again.");
@@ -171,10 +191,7 @@ function SignInContent() {
           <div className="flex items-center gap-1 p-1 rounded-xl bg-sl-subtle border border-sl-border">
             <button
               type="button"
-              onClick={() => {
-                setMode("signin");
-                setErrorMsg(null);
-              }}
+              onClick={() => switchMode("signin")}
               className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 mode === "signin"
                   ? "bg-sl-surface text-sl-ink shadow-[var(--sl-shadow-sm)]"
@@ -185,10 +202,7 @@ function SignInContent() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMode("signup");
-                setErrorMsg(null);
-              }}
+              onClick={() => switchMode("signup")}
               className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 mode === "signup"
                   ? "bg-sl-surface text-sl-ink shadow-[var(--sl-shadow-sm)]"
@@ -245,6 +259,8 @@ function SignInContent() {
                   name="name"
                   autoComplete="name"
                   required
+                  minLength={2}
+                  maxLength={80}
                   placeholder="Your full name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -268,34 +284,47 @@ function SignInContent() {
             </label>
 
             {mode !== "reset" && (
-              <label className="flex flex-col gap-1.5 text-xs font-semibold text-sl-ink">
+              <div className="flex flex-col gap-1.5 text-xs font-semibold text-sl-ink">
                 <div className="flex items-center justify-between">
-                  <span>Password</span>
+                  <label htmlFor="auth-password">Password</label>
                   {mode === "signin" && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setMode("reset");
-                        setErrorMsg(null);
-                      }}
+                      onClick={() => switchMode("reset")}
                       className="text-xs font-medium text-sl-primary hover:underline cursor-pointer"
                     >
                       Forgot password?
                     </button>
                   )}
                 </div>
-                <input
-                  type="password"
-                  name="password"
-                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  required
-                  minLength={6}
-                  placeholder="At least 6 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="h-11 px-3.5 rounded-xl bg-sl-subtle border border-sl-border text-sm font-normal text-sl-ink placeholder:text-sl-muted/70 outline-none focus:border-sl-primary focus:ring-2 focus:ring-sl-primary/15 transition-all"
-                />
-              </label>
+                <div className="relative">
+                  <input
+                    id="auth-password"
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                    required
+                    minLength={6}
+                    maxLength={128}
+                    placeholder="At least 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-sl-subtle border border-sl-border text-sm font-normal text-sl-ink placeholder:text-sl-muted/70 outline-none focus:border-sl-primary focus:ring-2 focus:ring-sl-primary/15 transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-sl-muted hover:text-sl-ink hover:bg-sl-hover/60 transition-colors cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
             )}
 
             <Button
@@ -336,10 +365,7 @@ function SignInContent() {
                 New to ScholarLens?{" "}
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode("signup");
-                    setErrorMsg(null);
-                  }}
+                  onClick={() => switchMode("signup")}
                   className="text-sl-primary font-semibold hover:underline cursor-pointer"
                 >
                   Create an account
@@ -350,10 +376,7 @@ function SignInContent() {
                 Already have an account?{" "}
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode("signin");
-                    setErrorMsg(null);
-                  }}
+                  onClick={() => switchMode("signin")}
                   className="text-sl-primary font-semibold hover:underline cursor-pointer"
                 >
                   Sign in

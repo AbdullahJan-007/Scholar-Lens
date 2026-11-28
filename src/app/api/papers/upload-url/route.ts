@@ -2,13 +2,15 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getRuntime } from "@/shared/runtime";
-import { resolveSession } from "@/shared/auth";
+import { ensureSessionProvisioned, resolveSession } from "@/shared/auth";
 import { assertAuthorized } from "@/modules/identity";
 import { buildPaperStorageKey } from "@/shared/adapters/storage";
 import {
   DuplicatePaperError,
   FileTooLargeError,
+  UnsupportedMediaTypeError,
   ValidationError,
+  readJsonBody,
   toErrorResponse,
 } from "@/shared/errors";
 import { getEnv } from "@/shared/env";
@@ -16,9 +18,9 @@ import { globalRateLimiter } from "@/shared/rateLimit";
 
 const uploadUrlSchema = z
   .object({
-    fileName: z.string().min(1),
+    fileName: z.string().trim().min(1).max(255),
     sizeBytes: z.number().int().positive(),
-    sha256: z.string().min(32),
+    sha256: z.string().regex(/^[a-fA-F0-9]{64}$/, "sha256 must be a valid 64-character hex digest"),
     contentType: z.string().default("application/pdf"),
   })
   .strict();
@@ -36,10 +38,14 @@ export async function POST(req: NextRequest) {
 
     globalRateLimiter.enforce(`upload-url:${session.userId}`, 30, 60 * 60 * 1000);
 
-    const body: unknown = await req.json();
+    const body = await readJsonBody(req);
     const parsed = uploadUrlSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(parsed.error.flatten().fieldErrors);
+    }
+
+    if (parsed.data.contentType !== "application/pdf") {
+      throw new UnsupportedMediaTypeError();
     }
 
     const env = getEnv();
@@ -47,8 +53,11 @@ export async function POST(req: NextRequest) {
       throw new FileTooLargeError(env.MAX_PDF_SIZE_BYTES);
     }
 
+    await ensureSessionProvisioned(session);
+
     const runtime = getRuntime();
-    const dup = await runtime.findDuplicatePaper(workspaceId, parsed.data.sha256);
+    const normalizedHash = parsed.data.sha256.toLowerCase();
+    const dup = await runtime.findDuplicatePaper(workspaceId, normalizedHash);
     if (dup) {
       throw new DuplicatePaperError(dup.id);
     }

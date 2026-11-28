@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import type { WorkspaceMembership } from "@/modules/identity";
 import { UnauthenticatedError } from "./errors";
 import { getEnv } from "./env";
+import { isDatabaseConfigured } from "./prisma";
+import { ensureDbUserAndWorkspace } from "./persistence";
 
 export const AUTH_COOKIE_NAME = "sl_access_token";
 
@@ -20,6 +22,39 @@ export interface SessionContext {
 // Supabase Auth network round-trips across parallel page API calls.
 const SESSION_CACHE_TTL_MS = 60_000;
 const sessionCache = new Map<string, { session: SessionContext; expiresAt: number }>();
+
+// Memoizes DB user/workspace provisioning per cold start so write endpoints
+// never fail with foreign-key errors if a user logged in before DB provisioning.
+const provisionedSessions = new Set<string>();
+
+function decodeJwtExpMs(token: string): number | null {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
+      exp?: unknown;
+    };
+    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+export function invalidateCachedSession(token: string | undefined): void {
+  if (token) {
+    sessionCache.delete(token);
+  }
+}
+
+export function getAuthCookieOptions(maxAgeSeconds = 60 * 60) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: maxAgeSeconds,
+  };
+}
 
 export function getSupabaseAuthClient() {
   const env = getEnv();
@@ -45,8 +80,31 @@ export function deriveUserWorkspaceId(userId: string): string {
 }
 
 /**
+ * Ensures the authenticated user and personal workspace exist in PostgreSQL
+ * before executing foreign-key-dependent writes (papers, collections, chats).
+ */
+export async function ensureSessionProvisioned(session: SessionContext): Promise<void> {
+  if (!isDatabaseConfigured()) return;
+  const key = `${session.userId}:${session.workspaceId}`;
+  if (provisionedSessions.has(key)) return;
+
+  await ensureDbUserAndWorkspace({
+    userId: session.userId,
+    email: session.email,
+    name: session.name,
+    workspaceId: session.workspaceId,
+    workspaceName: session.workspaceName,
+  });
+
+  if (provisionedSessions.size > 1000) {
+    provisionedSessions.clear();
+  }
+  provisionedSessions.add(key);
+}
+
+/**
  * Verifies the active user session from HTTP-only cookie or Bearer token via Supabase Auth.
- * Uses a 60s in-memory cache so parallel API calls resolve in <1ms without extra DB/Auth hops.
+ * Uses a 60s in-memory cache (capped to JWT exp) so parallel API calls resolve in <1ms.
  */
 export async function resolveOptionalSession(req: NextRequest): Promise<SessionContext | null> {
   const cookieToken = req.cookies.get(AUTH_COOKIE_NAME)?.value;
@@ -57,6 +115,12 @@ export async function resolveOptionalSession(req: NextRequest): Promise<SessionC
   if (!token) return null;
 
   const now = Date.now();
+  const jwtExpMs = decodeJwtExpMs(token);
+  if (jwtExpMs !== null && jwtExpMs <= now) {
+    sessionCache.delete(token);
+    return null;
+  }
+
   const cached = sessionCache.get(token);
   if (cached && cached.expiresAt > now) {
     return cached.session;
@@ -72,7 +136,7 @@ export async function resolveOptionalSession(req: NextRequest): Promise<SessionC
   }
 
   const userId = `usr_${data.user.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 14)}`;
-  const email = data.user.email ?? `${userId}@scholarlens.app`;
+  const email = (data.user.email ?? `${userId}@scholarlens.app`).toLowerCase();
   const metaName =
     typeof data.user.user_metadata?.name === "string" && data.user.user_metadata.name.trim()
       ? data.user.user_metadata.name.trim()
@@ -97,7 +161,11 @@ export async function resolveOptionalSession(req: NextRequest): Promise<SessionC
   if (sessionCache.size > 500) {
     sessionCache.clear();
   }
-  sessionCache.set(token, { session, expiresAt: now + SESSION_CACHE_TTL_MS });
+  const cacheExpiresAt =
+    jwtExpMs !== null ? Math.min(now + SESSION_CACHE_TTL_MS, jwtExpMs) : now + SESSION_CACHE_TTL_MS;
+  if (cacheExpiresAt > now) {
+    sessionCache.set(token, { session, expiresAt: cacheExpiresAt });
+  }
 
   return session;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
@@ -22,6 +22,12 @@ import {
   Eye,
 } from "lucide-react";
 import { formatApa, formatBibtex } from "@/shared/citations";
+import {
+  extractErrorMessage,
+  handleUnauthorized,
+  safeJson,
+  type ApiErrorBody,
+} from "@/components/apiHelpers";
 
 interface ChunkView {
   id: string;
@@ -75,6 +81,8 @@ export default function EvidenceQaPage() {
   const paperId = params.id;
 
   const [paper, setPaper] = useState<PaperDetail | null>(null);
+  const [loadingPaper, setLoadingPaper] = useState(true);
+  const [loadError, setLoadError] = useState<{ notFound?: boolean; message: string } | null>(null);
   const [chunks, setChunks] = useState<ChunkView[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
@@ -85,54 +93,114 @@ export default function EvidenceQaPage() {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfPage, setPdfPage] = useState<number>(1);
   const [copiedCite, setCopiedCite] = useState<"bibtex" | "apa" | null>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let active = true;
     async function load() {
-      const [pRes, mRes, pdfRes] = await Promise.all([
-        fetch(`/api/papers/${paperId}`),
-        fetch(`/api/chats/${paperId}/messages`),
-        fetch(`/api/papers/${paperId}/pdf-url`),
-      ]);
-      if (pRes.ok) {
-        const d = (await pRes.json()) as { paper: PaperDetail; chunks: ChunkView[] };
-        setPaper(d.paper);
-        setChunks(d.chunks);
-        if (d.chunks[0]) setActiveChunkId(d.chunks[0].id);
-      }
-      if (mRes.ok) {
-        const d = (await mRes.json()) as { messages: ChatMessage[] };
-        setMessages(d.messages);
-      }
-      if (pdfRes.ok) {
-        const d = (await pdfRes.json()) as { available: boolean; url: string | null };
-        if (d.available && d.url) setPdfUrl(d.url);
+      setLoadingPaper(true);
+      setLoadError(null);
+      try {
+        const [pRes, mRes, pdfRes] = await Promise.all([
+          fetch(`/api/papers/${paperId}`),
+          fetch(`/api/chats/${paperId}/messages`),
+          fetch(`/api/papers/${paperId}/pdf-url`),
+        ]);
+
+        if (pRes.status === 401 || mRes.status === 401 || pdfRes.status === 401) {
+          await handleUnauthorized(`/papers/${paperId}`);
+          return;
+        }
+
+        if (!pRes.ok) {
+          const errData = await safeJson<ApiErrorBody>(pRes);
+          if (active) {
+            setLoadError({
+              notFound: pRes.status === 404,
+              message:
+                pRes.status === 404
+                  ? "This manuscript was not found or has been deleted."
+                  : extractErrorMessage(errData, "Unable to load manuscript."),
+            });
+          }
+          return;
+        }
+
+        const pData = await safeJson<{ paper: PaperDetail; chunks: ChunkView[] }>(pRes);
+        if (active) {
+          setPaper(pData.paper);
+          setChunks(pData.chunks ?? []);
+          if (pData.chunks?.[0]) setActiveChunkId(pData.chunks[0].id);
+        }
+
+        if (mRes.ok) {
+          const d = await safeJson<{ messages?: ChatMessage[] }>(mRes);
+          if (active) setMessages(d.messages ?? []);
+        }
+        if (pdfRes.ok) {
+          const d = await safeJson<{ available?: boolean; url?: string | null }>(pdfRes);
+          if (active && d.available && d.url) setPdfUrl(d.url);
+        }
+      } catch {
+        if (active) {
+          setLoadError({ message: "Network error while loading this manuscript." });
+        }
+      } finally {
+        if (active) setLoadingPaper(false);
       }
     }
     void load();
+    return () => {
+      active = false;
+    };
   }, [paperId]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
 
   async function handleCopyCitation(kind: "bibtex" | "apa") {
     if (!paper) return;
     const text = kind === "bibtex" ? formatBibtex(paper) : formatApa(paper);
-    await navigator.clipboard.writeText(text);
-    setCopiedCite(kind);
-    setTimeout(() => setCopiedCite(null), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCite(kind);
+      setTimeout(() => setCopiedCite(null), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
   }
 
   async function handleFeedback(messageId: string, rating: "UP" | "DOWN") {
+    const previous = messages.find((m) => m.id === messageId)?.feedbackRating;
     setMessages((prev) =>
       prev.map((m) => (m.id === messageId ? { ...m, feedbackRating: rating } : m)),
     );
-    await fetch(`/api/chats/${paperId}/feedback`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messageId, rating }),
-    }).catch(() => {});
+    try {
+      const res = await fetch(`/api/chats/${paperId}/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId, rating }),
+      });
+      if (res.status === 401) {
+        await handleUnauthorized(`/papers/${paperId}`);
+        return;
+      }
+      if (!res.ok) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === messageId ? { ...m, feedbackRating: previous } : m)),
+        );
+      }
+    } catch {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, feedbackRating: previous } : m)),
+      );
+    }
   }
 
   async function handleAsk(qText = question) {
     const trimmed = qText.trim();
-    if (!trimmed || asking) return;
+    if (trimmed.length < 2 || asking || paper?.status !== "READY") return;
     setAsking(true);
     setQuestion("");
 
@@ -150,22 +218,27 @@ export default function EvidenceQaPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: trimmed }),
       });
-      const data = (await res.json()) as {
-        messageId?: string;
-        answer?: string;
-        confidence?: ChatMessage["confidence"];
-        insufficientEvidence?: boolean;
-        citations?: VerifiedCitation[];
-        usage?: { latencyMs: number };
-        title?: string;
-      };
+      if (res.status === 401) {
+        await handleUnauthorized(`/papers/${paperId}`);
+        return;
+      }
+      const data = await safeJson<
+        {
+          messageId?: string;
+          answer?: string;
+          confidence?: ChatMessage["confidence"];
+          insufficientEvidence?: boolean;
+          citations?: VerifiedCitation[];
+          usage?: { latencyMs: number };
+        } & ApiErrorBody
+      >(res);
 
       const assistantMsg: ChatMessage = {
-        id: data.messageId ?? `err_${Date.now()}`,
+        id: res.ok && data.messageId ? data.messageId : `err_${Date.now()}`,
         role: "ASSISTANT",
         content: res.ok
           ? (data.answer ?? "Insufficient evidence in the provided document(s).")
-          : (data.title ?? "Could not process question."),
+          : extractErrorMessage(data, "Could not process question."),
         citations: data.citations ?? [],
         confidence: data.confidence ?? "NONE",
         insufficientEvidence: data.insufficientEvidence ?? !res.ok,
@@ -176,7 +249,20 @@ export default function EvidenceQaPage() {
       if (assistantMsg.citations[0]) {
         setActiveChunkId(assistantMsg.citations[0].chunkId);
         setActiveQuote(assistantMsg.citations[0].quote);
+        setPdfPage(assistantMsg.citations[0].page);
       }
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err_${Date.now()}`,
+          role: "ASSISTANT",
+          content: "Network error while verifying your question. Please try again.",
+          citations: [],
+          confidence: "NONE",
+          insufficientEvidence: true,
+        },
+      ]);
     } finally {
       setAsking(false);
     }
@@ -199,7 +285,7 @@ export default function EvidenceQaPage() {
             </Link>
             <div className="min-w-0">
               <h1 className="font-[family-name:var(--font-display)] text-base font-bold text-sl-ink truncate">
-                {paper?.title ?? "Loading manuscript..."}
+                {paper?.title ?? (loadError ? "Manuscript unavailable" : "Loading manuscript...")}
               </h1>
               <p className="text-xs text-sl-muted truncate">
                 {paper?.authors.join(", ")} {paper?.venue ? `• ${paper.venue}` : ""}
@@ -242,6 +328,26 @@ export default function EvidenceQaPage() {
         </div>
 
         {/* Split-Pane Evidence Workspace */}
+        {loadError ? (
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="max-w-md w-full p-8 rounded-2xl bg-sl-surface border border-sl-border text-center flex flex-col items-center gap-3 shadow-[var(--sl-shadow-sm)]">
+              <div className="w-12 h-12 rounded-2xl bg-sl-danger-soft text-sl-danger flex items-center justify-center">
+                <AlertCircle className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <h2 className="font-[family-name:var(--font-display)] text-lg font-bold text-sl-ink">
+                {loadError.notFound ? "Manuscript Not Found" : "Unable to Load Manuscript"}
+              </h2>
+              <p className="text-xs text-sl-muted leading-relaxed">{loadError.message}</p>
+              <Link
+                href="/library"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold transition-colors mt-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Back to Library</span>
+              </Link>
+            </div>
+          </div>
+        ) : (
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-[calc(100vh-8rem)]">
           {/* Left Pane: Canonical Document Chunks OR Original PDF Viewer */}
           <section
@@ -252,6 +358,7 @@ export default function EvidenceQaPage() {
               <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-sl-surface border border-sl-border">
                 <button
                   type="button"
+                  aria-pressed={viewerMode === "chunks"}
                   onClick={() => setViewerMode("chunks")}
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                     viewerMode === "chunks"
@@ -264,6 +371,7 @@ export default function EvidenceQaPage() {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={viewerMode === "pdf"}
                   onClick={() => setViewerMode("pdf")}
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                     viewerMode === "pdf"
@@ -288,6 +396,7 @@ export default function EvidenceQaPage() {
             {viewerMode === "pdf" ? (
               pdfUrl ? (
                 <iframe
+                  key={`${pdfUrl}#page=${pdfPage}`}
                   title={paper?.title ?? "Original PDF"}
                   src={`${pdfUrl}#page=${pdfPage}`}
                   className="w-full flex-1 min-h-[600px] rounded-xl border border-sl-border bg-sl-surface"
@@ -367,8 +476,9 @@ export default function EvidenceQaPage() {
                       <button
                         key={q}
                         type="button"
+                        disabled={asking || loadingPaper || paper?.status !== "READY"}
                         onClick={() => void handleAsk(q)}
-                        className="text-left px-3.5 py-2.5 rounded-lg bg-sl-subtle border border-sl-border hover:border-sl-primary/50 hover:bg-sl-hover text-xs font-medium text-sl-ink transition-colors cursor-pointer"
+                        className="text-left px-3.5 py-2.5 rounded-lg bg-sl-subtle border border-sl-border hover:border-sl-primary/50 hover:bg-sl-hover text-xs font-medium text-sl-ink transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {q}
                       </button>
@@ -453,7 +563,7 @@ export default function EvidenceQaPage() {
                       </div>
                     )}
 
-                    {msg.role === "ASSISTANT" && (
+                    {msg.role === "ASSISTANT" && !msg.id.startsWith("err_") && (
                       <div className="mt-3 pt-2.5 border-t border-sl-border/60 flex items-center justify-between text-[11px] text-sl-muted">
                         <span>Was this evidence helpful?</span>
                         <div className="flex items-center gap-1.5">
@@ -461,6 +571,7 @@ export default function EvidenceQaPage() {
                             type="button"
                             onClick={() => void handleFeedback(msg.id, "UP")}
                             aria-label="Mark answer helpful"
+                            aria-pressed={msg.feedbackRating === "UP"}
                             className={`p-1 rounded-md border transition-colors cursor-pointer ${
                               msg.feedbackRating === "UP"
                                 ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-300"
@@ -473,6 +584,7 @@ export default function EvidenceQaPage() {
                             type="button"
                             onClick={() => void handleFeedback(msg.id, "DOWN")}
                             aria-label="Mark answer unhelpful"
+                            aria-pressed={msg.feedbackRating === "DOWN"}
                             className={`p-1 rounded-md border transition-colors cursor-pointer ${
                               msg.feedbackRating === "DOWN"
                                 ? "bg-rose-500/15 border-rose-500/40 text-rose-600 dark:text-rose-300"
@@ -487,10 +599,19 @@ export default function EvidenceQaPage() {
                   </div>
                 </div>
               ))}
+              <div ref={chatEndRef} />
             </div>
 
             {/* Prompt Input Footer */}
             <div className="p-4 border-t border-sl-border bg-sl-surface">
+              {paper && paper.status !== "READY" && (
+                <div className="mb-3 px-3 py-2 rounded-lg bg-sl-warning-soft border border-sl-warning/25 text-xs text-sl-warning flex items-center justify-between gap-2">
+                  <span>This manuscript is currently {paper.status} and not ready for Q&amp;A.</span>
+                  <Link href="/pipeline" className="font-semibold underline shrink-0">
+                    View Pipeline
+                  </Link>
+                </div>
+              )}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -500,14 +621,25 @@ export default function EvidenceQaPage() {
               >
                 <input
                   type="text"
+                  maxLength={2000}
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
-                  disabled={asking}
+                  disabled={asking || loadingPaper || paper?.status !== "READY"}
                   aria-label="Ask a question about this paper"
                   placeholder="Ask about methodology, datasets, metrics, or limitations..."
-                  className="flex-1 h-11 px-4 rounded-lg bg-sl-subtle border border-sl-border focus:border-sl-primary text-sm text-sl-ink placeholder:text-sl-muted outline-none transition-colors"
+                  className="flex-1 h-11 px-4 rounded-lg bg-sl-subtle border border-sl-border focus:border-sl-primary text-sm text-sl-ink placeholder:text-sl-muted outline-none transition-colors disabled:opacity-60"
                 />
-                <Button type="submit" variant="primary" disabled={asking || !question.trim()} className="h-11">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={
+                    asking ||
+                    loadingPaper ||
+                    paper?.status !== "READY" ||
+                    question.trim().length < 2
+                  }
+                  className="h-11"
+                >
                   <Send className="w-4 h-4" aria-hidden="true" />
                   <span>{asking ? "Verifying..." : "Ask"}</span>
                 </Button>
@@ -519,6 +651,7 @@ export default function EvidenceQaPage() {
             </div>
           </section>
         </div>
+        )}
       </main>
     </div>
   );

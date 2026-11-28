@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { RetrievedChunk } from "@/modules/retrieval/service";
+import { stripJsonFences } from "@/shared/adapters/gemini";
 import { INSUFFICIENT_EVIDENCE_MESSAGE } from "../prompts/qa.v1";
 
 export type ConfidenceLevel = "HIGH" | "MEDIUM" | "LOW" | "NONE";
@@ -114,7 +115,7 @@ export function validateLlmAnswer(
   let parsed: RawLlmAnswer;
   if (typeof rawJsonOrObject === "string") {
     try {
-      const json = JSON.parse(rawJsonOrObject) as unknown;
+      const json = JSON.parse(stripJsonFences(rawJsonOrObject)) as unknown;
       const check = rawLlmAnswerSchema.safeParse(json);
       if (!check.success) {
         return buildRefusal("INVALID_JSON", 0, 0);

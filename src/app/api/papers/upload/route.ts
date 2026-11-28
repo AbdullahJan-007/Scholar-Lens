@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getRuntime } from "@/shared/runtime";
-import { resolveSession } from "@/shared/auth";
+import { ensureSessionProvisioned, resolveSession } from "@/shared/auth";
 import { assertAuthorized } from "@/modules/identity";
 import {
   DuplicatePaperError,
@@ -38,6 +38,8 @@ export async function POST(req: NextRequest) {
     if (file.type && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
       throw new UnsupportedMediaTypeError();
     }
+
+    await ensureSessionProvisioned(session);
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);

@@ -3,7 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAuthClient } from "@/shared/auth";
 import { getEnv } from "@/shared/env";
-import { DependencyUnavailableError, ValidationError, toErrorResponse } from "@/shared/errors";
+import {
+  DependencyUnavailableError,
+  ValidationError,
+  readJsonBody,
+  toErrorResponse,
+} from "@/shared/errors";
+import { globalRateLimiter } from "@/shared/rateLimit";
 
 const resetSchema = z
   .object({
@@ -14,7 +20,10 @@ const resetSchema = z
 export async function POST(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? randomUUID();
   try {
-    const body: unknown = await req.json();
+    const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    globalRateLimiter.enforce(`auth-reset:${clientIp}`, 5, 15 * 60 * 1000);
+
+    const body = await readJsonBody(req);
     const parsed = resetSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(parsed.error.flatten().fieldErrors);
@@ -26,7 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     const env = getEnv();
-    const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email.toLowerCase(), {
       redirectTo: `${env.APP_URL}/sign-in`,
     });
 

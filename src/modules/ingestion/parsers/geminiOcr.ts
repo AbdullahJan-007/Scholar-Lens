@@ -1,4 +1,5 @@
 import { getEnv } from "@/shared/env";
+import { stripJsonFences } from "@/shared/adapters/gemini";
 import type { ParsedDocument } from "./grobid";
 
 const MAX_OCR_BYTES = 15 * 1024 * 1024; // 15 MB inline PDF cap for Gemini Flash
@@ -26,10 +27,13 @@ export async function parseScannedPdfWithGeminiOcr(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 45_000);
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": env.GEMINI_API_KEY,
+        },
         signal: controller.signal,
         body: JSON.stringify({
           contents: [
@@ -75,7 +79,7 @@ Preserve exact numbers, equations, and terminology. Return ONLY JSON.`,
         data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
       if (!rawText.trim()) continue;
 
-      const parsed = JSON.parse(rawText) as {
+      const parsed = JSON.parse(stripJsonFences(rawText)) as {
         title?: string;
         abstract?: string;
         pageCount?: number;
