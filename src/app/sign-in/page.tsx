@@ -13,6 +13,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  ArrowLeft,
 } from "lucide-react";
 import { useTheme } from "@/components/ui/ThemeProvider";
 import { Button } from "@/components/ui/Button";
@@ -52,7 +53,7 @@ function SignInContent() {
           return;
         }
         setInfoMsg(
-          data.message ?? "If an account exists for that email, a password reset link was sent.",
+          data.message ?? "Check your inbox for a password reset link.",
         );
         setMode("signin");
         return;
@@ -75,14 +76,12 @@ function SignInContent() {
       };
 
       if (!res.ok) {
-        setErrorMsg(data.title ?? data.detail ?? "Authentication failed. Please check your details.");
+        setErrorMsg(data.title ?? data.detail ?? "Invalid email or password. Please try again.");
         return;
       }
 
       if (data.requiresEmailConfirmation) {
-        setInfoMsg(
-          "Account created! Please check your email inbox to confirm your address, then sign in.",
-        );
+        setInfoMsg("Account created! Please check your email to confirm, then sign in.");
         setMode("signin");
         return;
       }
@@ -90,7 +89,7 @@ function SignInContent() {
       router.push(nextPath.startsWith("/") ? nextPath : "/library");
       router.refresh();
     } catch {
-      setErrorMsg("Network error while connecting to authentication service.");
+      setErrorMsg("Unable to connect right now. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -98,6 +97,16 @@ function SignInContent() {
 
   return (
     <div className="min-h-screen bg-sl-bg flex items-center justify-center p-4 sm:p-6 relative">
+      <div className="fixed top-4 left-4">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-sl-surface border border-sl-border hover:bg-sl-subtle text-xs font-medium text-sl-muted hover:text-sl-ink transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Home</span>
+        </Link>
+      </div>
+
       <div className="fixed top-4 right-4">
         <Button
           variant="secondary"
@@ -115,52 +124,50 @@ function SignInContent() {
 
       <main
         id="main-content"
-        className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 rounded-2xl overflow-hidden bg-sl-surface border border-sl-border shadow-[var(--sl-shadow-md)]"
+        className="w-full max-w-[880px] grid grid-cols-1 md:grid-cols-12 rounded-2xl overflow-hidden bg-sl-surface border border-sl-border shadow-[var(--sl-shadow-md)]"
       >
         {/* Left Brand Panel */}
-        <div className="bg-indigo-600 dark:bg-indigo-950 text-white p-8 lg:p-10 flex flex-col justify-between gap-8 relative overflow-hidden">
+        <div className="md:col-span-5 bg-gradient-to-br from-indigo-950 via-indigo-900 to-slate-900 text-white p-8 sm:p-9 flex flex-col justify-between gap-10 relative overflow-hidden">
           <div
-            className="absolute -right-16 -bottom-16 w-64 h-64 rounded-full bg-cyan-400/20 blur-3xl pointer-events-none"
+            className="absolute -right-20 -bottom-20 w-72 h-72 rounded-full bg-indigo-500/25 blur-3xl pointer-events-none"
             aria-hidden="true"
           />
-          <div className="flex flex-col gap-5 z-10">
-            <div className="flex items-center gap-3">
-              <img src="/logo.svg" alt="ScholarLens" className="w-11 h-11 rounded-xl shadow" />
-              <div>
-                <span className="font-[family-name:var(--font-display)] text-xl font-bold block">
-                  ScholarLens
-                </span>
-                <span className="text-xs text-indigo-100">Research Suite</span>
-              </div>
-            </div>
 
-            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold leading-snug">
-              Understand research papers with evidence, not guesses.
+          <div className="flex flex-col gap-5 z-10">
+            <Link href="/" className="flex items-center gap-3 w-fit">
+              <img src="/logo.svg" alt="ScholarLens" className="w-10 h-10 rounded-xl shadow-sm" />
+              <span className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight">
+                ScholarLens
+              </span>
+            </Link>
+
+            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold leading-snug tracking-tight">
+              Read research papers with clarity and proof.
             </h1>
-            <p className="text-sm text-indigo-100 leading-relaxed">
-              Every answer is strictly grounded in your uploaded manuscripts with verified page and
-              section citations.
+            <p className="text-sm text-indigo-100/85 leading-relaxed">
+              Ask questions across your PDFs, compare studies side-by-side, and verify every answer
+              with exact page citations.
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 text-xs text-indigo-100 z-10">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-              <span>Deterministic quote-to-chunk citation validation</span>
+          <div className="flex flex-col gap-3.5 text-xs text-indigo-100/90 z-10">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>Exact page numbers and verbatim quotes on every answer</span>
             </div>
-            <div className="flex items-center gap-2">
-              <Lock className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-              <span>Private by default · Isolated personal workspace · Zero training</span>
+            <div className="flex items-start gap-2.5">
+              <Lock className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>Private personal library—your papers are never shared</span>
             </div>
-            <div className="flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-              <span>Explicit refusal when evidence is insufficient</span>
+            <div className="flex items-start gap-2.5">
+              <BookOpen className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>Honest answers that never guess when evidence is missing</span>
             </div>
           </div>
         </div>
 
         {/* Right Auth Form */}
-        <div className="p-8 lg:p-10 flex flex-col justify-center gap-5">
+        <div className="md:col-span-7 p-8 sm:p-10 flex flex-col justify-center gap-6">
           <div className="flex items-center gap-1 p-1 rounded-xl bg-sl-subtle border border-sl-border">
             <button
               type="button"
@@ -193,28 +200,38 @@ function SignInContent() {
           </div>
 
           <div>
-            <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-sl-ink">
+            <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-sl-ink">
               {mode === "signin"
-                ? "Sign in to your workspace"
+                ? "Welcome back"
                 : mode === "signup"
-                  ? "Create your research workspace"
+                  ? "Create your free account"
                   : "Reset your password"}
             </h2>
-            <p className="text-xs text-sl-muted mt-1">
-              Powered by Supabase Auth · Row-Level Workspace Isolation
+            <p className="text-sm text-sl-muted mt-1">
+              {mode === "signin"
+                ? "Sign in to open your private research library."
+                : mode === "signup"
+                  ? "Start uploading papers and getting cited answers in seconds."
+                  : "Enter your email and we will send you a reset link."}
             </p>
           </div>
 
           {errorMsg && (
-            <div className="flex items-start gap-2 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-300">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-medium text-rose-700 dark:text-rose-200"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {infoMsg && (
-            <div className="flex items-start gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <div
+              role="status"
+              className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-medium text-emerald-800 dark:text-emerald-200"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <span>{infoMsg}</span>
             </div>
           )}
@@ -228,25 +245,25 @@ function SignInContent() {
                   name="name"
                   autoComplete="name"
                   required
-                  placeholder="Dr. Abdullah Jan"
+                  placeholder="Your full name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="h-11 px-3.5 rounded-lg bg-sl-subtle border border-sl-border text-sm font-normal text-sl-ink outline-none focus:border-sl-primary transition-colors"
+                  className="h-11 px-3.5 rounded-xl bg-sl-subtle border border-sl-border text-sm font-normal text-sl-ink placeholder:text-sl-muted/70 outline-none focus:border-sl-primary focus:ring-2 focus:ring-sl-primary/15 transition-all"
                 />
               </label>
             )}
 
             <label className="flex flex-col gap-1.5 text-xs font-semibold text-sl-ink">
-              Academic Email
+              Email Address
               <input
                 type="email"
                 name="email"
                 autoComplete="email"
                 required
-                placeholder="you@university.edu"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="h-11 px-3.5 rounded-lg bg-sl-subtle border border-sl-border text-sm font-normal text-sl-ink outline-none focus:border-sl-primary transition-colors"
+                className="h-11 px-3.5 rounded-xl bg-sl-subtle border border-sl-border text-sm font-normal text-sl-ink placeholder:text-sl-muted/70 outline-none focus:border-sl-primary focus:ring-2 focus:ring-sl-primary/15 transition-all"
               />
             </label>
 
@@ -261,7 +278,7 @@ function SignInContent() {
                         setMode("reset");
                         setErrorMsg(null);
                       }}
-                      className="text-[11px] font-medium text-sl-primary hover:underline cursor-pointer"
+                      className="text-xs font-medium text-sl-primary hover:underline cursor-pointer"
                     >
                       Forgot password?
                     </button>
@@ -276,7 +293,7 @@ function SignInContent() {
                   placeholder="At least 6 characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-11 px-3.5 rounded-lg bg-sl-subtle border border-sl-border text-sm font-normal text-sl-ink outline-none focus:border-sl-primary transition-colors"
+                  className="h-11 px-3.5 rounded-xl bg-sl-subtle border border-sl-border text-sm font-normal text-sl-ink placeholder:text-sl-muted/70 outline-none focus:border-sl-primary focus:ring-2 focus:ring-sl-primary/15 transition-all"
                 />
               </label>
             )}
@@ -285,7 +302,7 @@ function SignInContent() {
               type="submit"
               variant="primary"
               disabled={submitting}
-              className="h-11 justify-center mt-1"
+              className="h-11 rounded-xl justify-center mt-1 text-sm font-semibold"
             >
               {submitting ? (
                 <>
@@ -294,7 +311,7 @@ function SignInContent() {
                     {mode === "signin"
                       ? "Signing in..."
                       : mode === "signup"
-                        ? "Creating workspace..."
+                        ? "Creating account..."
                         : "Sending reset link..."}
                   </span>
                 </>
@@ -302,10 +319,10 @@ function SignInContent() {
                 <>
                   <span>
                     {mode === "signin"
-                      ? "Enter Research Workspace"
+                      ? "Sign In"
                       : mode === "signup"
-                        ? "Create Private Workspace"
-                        : "Send Password Reset Link"}
+                        ? "Create Free Account"
+                        : "Send Reset Link"}
                   </span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </>
@@ -313,12 +330,37 @@ function SignInContent() {
             </Button>
           </form>
 
-          <div className="pt-4 border-t border-sl-border flex items-center justify-between text-xs text-sl-muted">
-            <span>Protected by RBAC &amp; Audit Logging</span>
-            <Link href="/" className="text-sl-primary font-semibold hover:underline">
-              Back to Home
-            </Link>
-          </div>
+          <p className="text-center text-xs text-sl-muted">
+            {mode === "signin" ? (
+              <>
+                New to ScholarLens?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signup");
+                    setErrorMsg(null);
+                  }}
+                  className="text-sl-primary font-semibold hover:underline cursor-pointer"
+                >
+                  Create an account
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signin");
+                    setErrorMsg(null);
+                  }}
+                  className="text-sl-primary font-semibold hover:underline cursor-pointer"
+                >
+                  Sign in
+                </button>
+              </>
+            )}
+          </p>
         </div>
       </main>
     </div>

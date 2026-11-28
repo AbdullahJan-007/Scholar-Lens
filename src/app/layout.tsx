@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Space_Grotesk, JetBrains_Mono } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/ui/ThemeProvider";
 import "./globals.css";
 
@@ -9,10 +9,10 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
-const spaceGrotesk = Space_Grotesk({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-space-grotesk",
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-display-sans",
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -22,9 +22,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ScholarLens — Evidence-Grounded Research Suite",
+  title: "ScholarLens — Read Research Papers with Verified Evidence",
   description:
-    "Understand research papers with evidence, not guesses. Citation-grounded academic RAG platform.",
+    "Upload academic PDFs, ask complex questions, compare studies side-by-side, and get answers backed by exact page and section citations.",
 };
 
 export default function RootLayout({
@@ -36,7 +36,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
+      className={`${inter.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
       <body className="bg-sl-bg text-sl-ink min-h-screen flex flex-col antialiased selection:bg-sl-primary-soft selection:text-sl-primary">
         <a

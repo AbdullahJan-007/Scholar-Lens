@@ -9,81 +9,79 @@ import {
   BarChart3,
   Lock,
   Folder,
-  Sparkles,
   ArrowRight,
   CheckCircle2,
   Sun,
   Moon,
   Upload,
-  Cpu,
+  Sparkles,
   BookOpen,
   Quote,
 } from "lucide-react";
 import { useTheme } from "@/components/ui/ThemeProvider";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 
-const CAPABILITIES = [
+const FEATURES = [
   {
     icon: FileSearch,
-    title: "Citation-Grounded Q&A & PDF Viewer",
+    title: "Ask & Verify Side-by-Side",
     description:
-      "Ask deep technical questions and inspect every claim against the original PDF. Click any verified citation to jump directly to the exact page and highlighted quote.",
+      "Ask detailed questions about any uploaded paper. Click any citation to jump directly to the exact page and highlighted passage in the original PDF.",
   },
   {
     icon: Scale,
-    title: "Multi-Paper Comparison Matrix",
+    title: "Compare Multiple Papers",
     description:
-      "Compare 2 to 5 manuscripts side-by-side across methodology, datasets, quantitative metrics, and limitations—then export clean Markdown tables for your thesis or review.",
+      "Select 2 to 5 studies to generate a structured comparison matrix of methods, datasets, results, and gaps—ready to export to Markdown.",
   },
   {
     icon: BarChart3,
-    title: "Structured Paper Insights",
+    title: "Instant Structured Summaries",
     description:
-      "Automatically extract problem statements, architectures, benchmarks, results, and open research gaps—each facet independently verified against retrieved passages.",
+      "Break down dense papers into Problem, Methodology, Datasets, Quantitative Results, and Limitations—every point linked to its source page.",
   },
   {
-    icon: Cpu,
-    title: "PDF Parsing & Vision OCR Fallback",
+    icon: BookOpen,
+    title: "Works on Scanned PDFs Too",
     description:
-      "Upload manuscripts up to 50 MB directly to private storage. Scanned archival PDFs without text layers automatically fall back to multimodal Vision OCR.",
+      "Upload PDFs up to 50 MB. Even older scanned journal papers without selectable text are automatically read and indexed cleanly.",
   },
   {
     icon: Folder,
-    title: "Collections & 1-Click BibTeX / APA",
+    title: "Folders & 1-Click Citations",
     description:
-      "Organize papers into course or lab folders, deduplicate uploads via SHA-256 hashing, and copy formatted BibTeX or APA citations directly into Overleaf or Word.",
+      "Organize papers into project folders and copy formatted BibTeX or APA references into Overleaf, Zotero, or Word with a single click.",
   },
   {
     icon: Lock,
-    title: "Private by Default & Explicit Refusal",
+    title: "Private & Honest by Design",
     description:
-      "Row-Level Security isolates every researcher's workspace. When a document lacks supporting evidence, ScholarLens explicitly refuses instead of fabricating answers.",
+      "Your library is completely private to your account. If a paper does not contain the answer, ScholarLens tells you directly instead of guessing.",
   },
 ];
 
-const WORKFLOW_STEPS = [
+const STEPS = [
   {
-    step: "01",
+    num: "1",
     icon: Upload,
-    title: "Upload Private Manuscripts",
+    title: "Upload your PDFs",
     description:
-      "Drag and drop academic PDFs up to 50 MB. Files stream directly to encrypted private storage with automatic SHA-256 deduplication.",
+      "Drop your research papers into your private workspace. Large manuscripts up to 50 MB upload smoothly in seconds.",
   },
   {
-    step: "02",
-    icon: BookOpen,
-    title: "Structured Vector Indexing",
+    num: "2",
+    icon: Sparkles,
+    title: "Automatic indexing",
     description:
-      "Sections are extracted, normalized, chunked, and embedded into a workspace-isolated pgvector HNSW index for sub-second semantic retrieval.",
+      "ScholarLens reads every section, table, and page—preparing your papers for fast semantic search and cross-paper comparison.",
   },
   {
-    step: "03",
+    num: "3",
     icon: ShieldCheck,
-    title: "Verify & Synthesize Evidence",
+    title: "Get cited answers",
     description:
-      "Every generated claim passes deterministic quote verification (>= 85% match) with DB-sourced page numbers before reaching your screen.",
+      "Ask questions, extract structured insights, and verify every claim directly against the original quoted text.",
   },
 ];
 
@@ -106,29 +104,29 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-sl-bg text-sl-ink">
-      {/* Top Marketing Navigation */}
-      <header className="sticky top-0 z-50 bg-sl-surface/90 backdrop-blur-md border-b border-sl-border">
-        <div className="h-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      {/* Clean Top Navigation */}
+      <header className="sticky top-0 z-50 bg-sl-surface/85 backdrop-blur-lg border-b border-sl-border">
+        <div className="h-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2.5 shrink-0">
             <img
               src="/logo.svg"
               alt="ScholarLens"
-              className="w-9 h-9 rounded-lg border border-sl-border shadow-[var(--sl-shadow-sm)]"
+              className="w-9 h-9 rounded-xl border border-sl-border shadow-[var(--sl-shadow-sm)]"
             />
             <span className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-sl-ink">
               ScholarLens
             </span>
           </Link>
 
-          <nav aria-label="Landing navigation" className="hidden md:flex items-center gap-7 text-sm font-medium text-sl-muted">
-            <a href="#capabilities" className="hover:text-sl-ink transition-colors">
-              Capabilities
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-8 text-sm font-medium text-sl-muted"
+          >
+            <a href="#features" className="hover:text-sl-ink transition-colors">
+              Features
             </a>
-            <a href="#workflow" className="hover:text-sl-ink transition-colors">
-              How It Works
-            </a>
-            <a href="#verification" className="hover:text-sl-ink transition-colors">
-              Verification Standard
+            <a href="#how-it-works" className="hover:text-sl-ink transition-colors">
+              How it works
             </a>
           </nav>
 
@@ -149,22 +147,22 @@ export default function LandingPage() {
             {authenticated ? (
               <Link
                 href="/library"
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold transition-colors"
               >
-                <span>Open Workspace</span>
+                <span>Open Library</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
             ) : (
               <>
                 <Link
                   href="/sign-in"
-                  className="inline-flex items-center h-9 px-3.5 rounded-lg bg-sl-subtle border border-sl-border hover:bg-sl-hover text-xs font-semibold text-sl-ink transition-colors"
+                  className="inline-flex items-center h-9 px-3.5 rounded-xl text-xs font-semibold text-sl-ink hover:bg-sl-subtle transition-colors"
                 >
                   Sign In
                 </Link>
                 <Link
                   href="/sign-in?mode=signup"
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold shadow-[var(--sl-shadow-sm)] transition-colors"
                 >
                   <span>Get Started</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -177,224 +175,173 @@ export default function LandingPage() {
 
       <main id="main-content" className="flex-1">
         {/* Hero Section */}
-        <section className="relative overflow-hidden border-b border-sl-border">
+        <section className="relative overflow-hidden">
           <div
-            className="absolute inset-0 pointer-events-none opacity-40 dark:opacity-25"
+            className="absolute inset-0 pointer-events-none"
             style={{
               backgroundImage:
-                "radial-gradient(circle at 20% 20%, rgba(79, 70, 229, 0.16), transparent 45%), radial-gradient(circle at 80% 10%, rgba(6, 182, 212, 0.14), transparent 40%)",
+                "radial-gradient(ellipse 70% 50% at 50% -10%, rgba(79, 70, 229, 0.14), transparent)",
             }}
             aria-hidden="true"
           />
 
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-20 sm:pt-24 sm:pb-28 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             <div className="lg:col-span-6 flex flex-col gap-6">
-              <Badge tone="primary" className="w-fit">
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                EVIDENCE-GROUNDED ACADEMIC RAG
-              </Badge>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sl-primary">
+                Research Reading Assistant
+              </p>
 
-              <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-bold tracking-tight text-sl-ink leading-[1.12]">
+              <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-extrabold tracking-tight text-sl-ink leading-[1.1]">
                 Understand research papers with evidence, not guesses.
               </h1>
 
-              <p className="text-base sm:text-lg text-sl-muted leading-relaxed max-w-xl">
-                Upload academic PDFs into your private workspace. ScholarLens extracts sections,
-                indexes passages in <code className="font-mono text-sm text-sl-ink">pgvector</code>,
-                and answers every question strictly from retrieved text with verified page and
-                section citations.
+              <p className="text-base sm:text-lg text-sl-muted leading-relaxed max-w-lg">
+                Upload your academic PDFs, ask complex questions, and compare studies
+                side-by-side. Every single answer is backed by exact page numbers and verbatim
+                quotes from your papers.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
                   href={authenticated ? "/library" : "/sign-in?mode=signup"}
-                  className="inline-flex items-center gap-2 h-11 px-6 rounded-xl bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-sm font-semibold shadow-[var(--sl-shadow-sm)] transition-colors"
+                  className="inline-flex items-center gap-2 h-12 px-6 rounded-xl bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-sm font-semibold shadow-[var(--sl-shadow-md)] transition-all"
                 >
-                  <span>{authenticated ? "Go to My Library" : "Create Free Workspace"}</span>
+                  <span>{authenticated ? "Open My Library" : "Start Free"}</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
                 {!authenticated && (
                   <Link
                     href="/sign-in"
-                    className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-sl-surface border border-sl-border hover:bg-sl-subtle text-sm font-semibold text-sl-ink transition-colors"
+                    className="inline-flex items-center h-12 px-6 rounded-xl bg-sl-surface border border-sl-border hover:bg-sl-subtle text-sm font-semibold text-sl-ink transition-colors"
                   >
-                    <span>Sign In</span>
+                    Sign In
                   </Link>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-sl-muted">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-sl-muted">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-sl-verified" aria-hidden="true" />
-                  Zero hallucinated citations
+                  Verified page citations
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-sl-verified" aria-hidden="true" />
-                  Private workspace isolation
+                  Private workspace
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-sl-verified" aria-hidden="true" />
-                  Up to 50 MB PDFs + OCR
+                  Free to get started
                 </span>
               </div>
             </div>
 
-            {/* Product Verification Preview Card */}
+            {/* Clean Visual Product Preview */}
             <div className="lg:col-span-6">
-              <Card className="p-6 flex flex-col gap-4 shadow-[var(--sl-shadow-md)]">
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-sl-border">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-sl-verified-dot" aria-hidden="true" />
-                    <span className="font-mono text-xs font-semibold text-sl-ink">
-                      Grounded Evidence Engine
+              <Card className="p-6 sm:p-7 rounded-2xl flex flex-col gap-4 shadow-[var(--sl-shadow-md)] border-sl-border/80">
+                <div className="flex items-center justify-between pb-3.5 border-b border-sl-border">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-sl-ink">
+                      Attention Is All You Need.pdf
                     </span>
                   </div>
-                  <Badge tone="verified">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-sl-verified">
                     <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    100% Verified
-                  </Badge>
+                    Verified Source
+                  </span>
                 </div>
 
-                <div className="self-end max-w-[85%] rounded-xl px-4 py-2.5 bg-sl-primary text-sl-on-primary text-xs sm:text-sm leading-relaxed">
+                <div className="self-end max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-3 bg-sl-primary text-sl-on-primary text-sm leading-relaxed">
                   What BLEU score did the big Transformer achieve on WMT 2014 English-to-German?
                 </div>
 
-                <div className="rounded-xl p-4 bg-sl-subtle border border-sl-border flex flex-col gap-3">
-                  <div className="flex items-center justify-between text-[11px] font-semibold">
-                    <span className="text-sl-verified inline-flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      VERIFIED · CONFIDENCE: HIGH
-                    </span>
-                    <span className="font-mono text-sl-muted">match: 100%</span>
-                  </div>
+                <div className="rounded-2xl rounded-tl-sm p-4 bg-sl-subtle border border-sl-border flex flex-col gap-3">
                   <p className="text-sm text-sl-ink leading-relaxed">
-                    The big Transformer model achieved a BLEU score of <strong>28.4</strong> on the
-                    WMT 2014 English-to-German translation task.{" "}
-                    <span className="font-mono font-bold text-sl-primary">[1]</span>
+                    The big Transformer model achieved <strong>28.4 BLEU</strong> on the WMT 2014
+                    English-to-German translation task, outperforming previous ensembles by over 2.0
+                    BLEU. <span className="font-semibold text-sl-primary">[1]</span>
                   </p>
-                  <div className="p-3 rounded-lg bg-sl-surface border border-sl-border text-xs text-sl-muted flex flex-col gap-1">
+
+                  <div className="p-3.5 rounded-xl bg-sl-surface border border-sl-border text-xs text-sl-muted flex flex-col gap-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono font-semibold text-sl-primary">
-                        [1] p.8 · 6. Results
+                      <span className="font-semibold text-sl-primary">
+                        Page 8 · Section 6. Results
                       </span>
-                      <Quote className="w-3.5 h-3.5 text-sl-muted" aria-hidden="true" />
+                      <Quote className="w-3.5 h-3.5 text-sl-muted/70" aria-hidden="true" />
                     </div>
-                    <span className="italic">
+                    <p className="italic leading-relaxed">
                       &ldquo;On the WMT 2014 English-to-German translation task, the big Transformer
                       model achieves 28.4 BLEU...&rdquo;
-                    </span>
+                    </p>
                   </div>
-                </div>
-
-                <div className="rounded-lg px-3.5 py-2.5 bg-sl-danger-soft/70 border border-sl-danger/25 text-xs text-sl-on-danger-soft flex items-center justify-between gap-2">
-                  <span>
-                    <strong>No evidence in paper?</strong> Explicit refusal enforced automatically.
-                  </span>
-                  <span className="font-mono text-[11px] shrink-0">REFUSAL_SAFE</span>
                 </div>
               </Card>
             </div>
           </div>
         </section>
 
-        {/* Quantitative Standards Strip */}
-        <section id="verification" className="border-b border-sl-border bg-sl-surface">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="flex flex-col gap-1">
-              <span className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold text-sl-ink font-mono">
-                0%
-              </span>
-              <span className="text-xs font-semibold text-sl-ink">Unverified Citations</span>
-              <span className="text-xs text-sl-muted">
-                Every citation is validated against retrieved DB chunks.
-              </span>
+        {/* Features Grid */}
+        <section id="features" className="border-t border-sl-border bg-sl-surface">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-24">
+            <div className="max-w-2xl mb-14 flex flex-col gap-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sl-primary">
+                Features
+              </p>
+              <h2 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-bold tracking-tight text-sl-ink">
+                Everything you need for serious literature review
+              </h2>
+              <p className="text-base text-sl-muted leading-relaxed">
+                Built for university students, thesis writers, and researchers who need accurate,
+                verifiable answers from their own reading list.
+              </p>
             </div>
-            <div className="flex flex-col gap-1">
-              <span className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold text-sl-ink font-mono">
-                &gt;= 85%
-              </span>
-              <span className="text-xs font-semibold text-sl-ink">Quote Match Threshold</span>
-              <span className="text-xs text-sl-muted">
-                Deterministic verbatim verification before delivery.
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold text-sl-ink font-mono">
-                50 MB
-              </span>
-              <span className="text-xs font-semibold text-sl-ink">Direct PDF Ingestion</span>
-              <span className="text-xs text-sl-muted">
-                Signed storage uploads with automatic Vision OCR fallback.
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold text-sl-ink font-mono">
-                RLS
-              </span>
-              <span className="text-xs font-semibold text-sl-ink">Workspace Isolation</span>
-              <span className="text-xs text-sl-muted">
-                PostgreSQL Row-Level Security &amp; private encrypted buckets.
-              </span>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {FEATURES.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Card
+                    key={item.title}
+                    interactive
+                    className="p-6 rounded-2xl flex flex-col gap-3.5"
+                  >
+                    <div className="w-11 h-11 rounded-xl bg-sl-primary-soft text-sl-primary flex items-center justify-center">
+                      <Icon className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <h3 className="font-[family-name:var(--font-display)] text-base font-bold text-sl-ink">
+                      {item.title}
+                    </h3>
+                    <p className="text-sm text-sl-muted leading-relaxed">{item.description}</p>
+                  </Card>
+                );
+              })}
             </div>
           </div>
         </section>
 
-        {/* Capabilities Grid */}
-        <section id="capabilities" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-          <div className="max-w-2xl mb-12 flex flex-col gap-2">
-            <Badge tone="neutral" className="w-fit font-mono">
-              PLATFORM CAPABILITIES
-            </Badge>
-            <h2 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-sl-ink">
-              Built for serious academic workflows
-            </h2>
-            <p className="text-sm sm:text-base text-sl-muted">
-              Designed for BS/MS students, FYP teams, faculty, and research labs who need verifiable
-              literature analysis rather than generic chat outputs.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {CAPABILITIES.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Card key={item.title} interactive className="p-6 flex flex-col gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-sl-primary-soft text-sl-primary flex items-center justify-center">
-                    <Icon className="w-5 h-5" aria-hidden="true" />
-                  </div>
-                  <h3 className="font-[family-name:var(--font-display)] text-base font-bold text-sl-ink">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-sl-muted leading-relaxed">{item.description}</p>
-                </Card>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 3-Step Workflow */}
-        <section id="workflow" className="border-y border-sl-border bg-sl-surface">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-            <div className="max-w-2xl mb-12 flex flex-col gap-2">
-              <Badge tone="neutral" className="w-fit font-mono">
-                HOW IT WORKS
-              </Badge>
-              <h2 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-sl-ink">
-                From raw PDF to verified synthesis in seconds
+        {/* How It Works */}
+        <section id="how-it-works" className="border-t border-sl-border bg-sl-bg">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-24">
+            <div className="max-w-2xl mb-14 flex flex-col gap-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sl-primary">
+                How it works
+              </p>
+              <h2 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-bold tracking-tight text-sl-ink">
+                From PDF to verified answers in three steps
               </h2>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {WORKFLOW_STEPS.map((s) => {
+              {STEPS.map((s) => {
                 const Icon = s.icon;
                 return (
                   <div
-                    key={s.step}
-                    className="p-6 rounded-2xl bg-sl-bg border border-sl-border flex flex-col gap-3"
+                    key={s.num}
+                    className="p-7 rounded-2xl bg-sl-surface border border-sl-border flex flex-col gap-4 shadow-[var(--sl-shadow-sm)]"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold text-sl-primary px-2.5 py-1 rounded-md bg-sl-primary-soft">
-                        STEP {s.step}
+                      <span className="w-8 h-8 rounded-full bg-sl-primary-soft text-sl-primary text-sm font-bold flex items-center justify-center">
+                        {s.num}
                       </span>
                       <Icon className="w-5 h-5 text-sl-muted" aria-hidden="true" />
                     </div>
@@ -410,39 +357,37 @@ export default function LandingPage() {
         </section>
 
         {/* Bottom CTA */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-          <div className="rounded-2xl bg-indigo-600 dark:bg-indigo-950 text-white p-8 sm:p-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border border-indigo-500/30">
-            <div className="max-w-xl flex flex-col gap-2">
-              <h2 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold">
-                Ready to read papers with verifiable evidence?
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+          <div className="rounded-3xl bg-gradient-to-br from-indigo-950 via-indigo-900 to-slate-900 text-white p-10 sm:p-14 flex flex-col md:flex-row items-start md:items-center justify-between gap-8 shadow-[var(--sl-shadow-md)]">
+            <div className="max-w-xl flex flex-col gap-3">
+              <h2 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold tracking-tight">
+                Start analyzing your papers with proof today.
               </h2>
-              <p className="text-sm sm:text-base text-indigo-100">
-                Create your private research workspace in seconds. Your uploaded PDFs stay private
-                and are never used for model training.
+              <p className="text-sm sm:text-base text-indigo-100/85 leading-relaxed">
+                Create your free private workspace in seconds. Your documents stay yours and are
+                never used to train external models.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <Link
-                href={authenticated ? "/library" : "/sign-in?mode=signup"}
-                className="inline-flex items-center gap-2 h-11 px-6 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 text-sm font-semibold transition-colors"
-              >
-                <span>{authenticated ? "Open My Workspace" : "Get Started Free"}</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-            </div>
+            <Link
+              href={authenticated ? "/library" : "/sign-in?mode=signup"}
+              className="inline-flex items-center gap-2 h-12 px-7 rounded-xl bg-white text-indigo-900 hover:bg-indigo-50 text-sm font-semibold transition-colors shrink-0"
+            >
+              <span>{authenticated ? "Open Library" : "Create Free Account"}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
           </div>
         </section>
       </main>
 
-      {/* Footer */}
+      {/* Minimal Footer */}
       <footer className="border-t border-sl-border bg-sl-surface">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-sl-muted">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-sl-muted">
           <div className="flex items-center gap-2.5">
             <img src="/logo.svg" alt="ScholarLens" className="w-6 h-6 rounded-md" />
             <span className="font-semibold text-sl-ink">ScholarLens</span>
-            <span>· Evidence-grounded research platform</span>
+            <span>· Understand research papers with evidence.</span>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-6">
             <Link href="/sign-in" className="hover:text-sl-ink transition-colors">
               Sign In
             </Link>
