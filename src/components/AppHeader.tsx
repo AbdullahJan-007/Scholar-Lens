@@ -117,9 +117,6 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
                 <span className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-sl-ink">
                   ScholarLens
                 </span>
-                <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-sl-subtle border border-sl-border text-sl-muted text-[10px] font-semibold uppercase tracking-wider">
-                  Suite
-                </span>
               </div>
             </Link>
 

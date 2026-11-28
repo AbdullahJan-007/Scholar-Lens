@@ -18,9 +18,6 @@ import {
   Trash2,
   FileSearch,
   BarChart3,
-  Fingerprint,
-  GitBranch,
-  Database,
   FolderPlus,
   Folder,
   FileCode2,
@@ -309,80 +306,51 @@ export default function PaperLibraryPage() {
       <AppHeader onUploadClick={() => fileInputRef.current?.click()} />
 
       <main id="main-content" className="flex-1 w-full pt-16">
-        {/* Utility Telemetry Strip */}
-        <div className="w-full bg-sl-surface border-b border-sl-border px-4 sm:px-6 lg:px-8 py-2.5">
-          <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2.5">
-              <span className="uppercase tracking-wider text-sl-muted font-semibold text-[11px]">
-                Workspace
-              </span>
-              <Badge tone="verified">
-                <span className="w-1.5 h-1.5 rounded-full bg-sl-verified-dot" aria-hidden="true" />
-                bio-ml-v4-main
-              </Badge>
-              <span className="hidden sm:inline text-sl-muted">
-                Private by default · Zero-retention RAG
-              </span>
-            </div>
-            <div className="flex items-center gap-4 text-sl-muted">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
-                <Database className="w-3.5 h-3.5 text-sl-accent" aria-hidden="true" />
-                pgvector HNSW
-              </span>
-              <Link
-                href="/pipeline"
-                className="text-sl-primary font-semibold hover:underline transition-colors"
-              >
-                Pipeline Monitor →
-              </Link>
-            </div>
-          </div>
-        </div>
-
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-6">
-          {/* Executive Hero Card */}
-          <Card className="p-6 sm:p-8 relative overflow-hidden">
+          {/* Clean Library Header */}
+          <Card className="p-6 sm:p-8 relative overflow-hidden rounded-2xl">
             <div
               className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-sl-primary/10 blur-3xl pointer-events-none"
               aria-hidden="true"
             />
             <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-              <div className="flex flex-col gap-2.5 max-w-2xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="primary">INVESTIGATION CORPUS</Badge>
-                  <Badge tone="accent">VERIFIED CITATIONS ONLY</Badge>
-                </div>
+              <div className="flex flex-col gap-2 max-w-2xl">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sl-primary">
+                  Your Private Library
+                </p>
                 <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold tracking-tight text-sl-ink">
-                  Research Library &amp; Corpus
+                  Research Papers
                 </h1>
                 <p className="text-sm text-sl-muted leading-relaxed">
-                  Understand research papers with evidence, not guesses. Every claim is verified
-                  against retrieved document chunks with exact page and section citations.
+                  Upload your academic PDFs, organize them into folders, and ask questions backed by
+                  verified page and section citations.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <Link
-                  href="/insights"
-                  className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-sl-subtle border border-sl-border hover:bg-sl-hover text-sl-ink text-sm font-semibold transition-colors"
+                  href="/compare"
+                  className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-sl-subtle border border-sl-border hover:bg-sl-hover text-sl-ink text-sm font-semibold transition-colors"
                 >
-                  <BarChart3 className="w-4 h-4 text-sl-accent" aria-hidden="true" />
-                  <span>Structured Insights</span>
+                  <BarChart3 className="w-4 h-4 text-sl-primary" aria-hidden="true" />
+                  <span>Compare Papers</span>
                 </Link>
-                <Button variant="primary" onClick={() => fileInputRef.current?.click()}>
+                <Button
+                  variant="primary"
+                  className="h-10 rounded-xl"
+                  onClick={() => fileInputRef.current?.click()}
+                >
                   <CloudUpload className="w-4 h-4" aria-hidden="true" />
-                  <span>Upload Manuscript</span>
+                  <span>Upload PDF</span>
                 </Button>
               </div>
             </div>
           </Card>
 
-          {/* 4-Card Bento KPI Strip */}
-          <section aria-label="Corpus metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="p-5 flex flex-col gap-3">
+          {/* Clean 4-Card Summary Strip */}
+          <section aria-label="Library overview" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="p-5 rounded-2xl flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-sl-muted">
-                  Indexed Papers
-                </span>
+                <span className="text-xs font-semibold text-sl-muted">Ready Papers</span>
                 <div className="w-8 h-8 rounded-lg bg-sl-primary-soft text-sl-primary flex items-center justify-center">
                   <FileText className="w-4 h-4" aria-hidden="true" />
                 </div>
@@ -393,16 +361,11 @@ export default function PaperLibraryPage() {
                 </span>
                 <Badge tone="verified">Ready for Q&amp;A</Badge>
               </div>
-              <div className="w-full bg-sl-subtle rounded-full h-1.5 overflow-hidden">
-                <div className="bg-sl-primary h-1.5 rounded-full w-4/5" />
-              </div>
             </Card>
 
-            <Card className="p-5 flex flex-col gap-3">
+            <Card className="p-5 rounded-2xl flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-sl-muted">
-                  Citation Grounding
-                </span>
+                <span className="text-xs font-semibold text-sl-muted">Citation Accuracy</span>
                 <div className="w-8 h-8 rounded-lg bg-sl-verified-soft text-sl-verified flex items-center justify-center">
                   <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                 </div>
@@ -413,16 +376,11 @@ export default function PaperLibraryPage() {
                 </span>
                 <Badge tone="verified">Quote-verified</Badge>
               </div>
-              <div className="w-full bg-sl-subtle rounded-full h-1.5 overflow-hidden">
-                <div className="bg-sl-verified-dot h-1.5 rounded-full w-full" />
-              </div>
             </Card>
 
-            <Card className="p-5 flex flex-col gap-3">
+            <Card className="p-5 rounded-2xl flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-sl-muted">
-                  Active Pipeline
-                </span>
+                <span className="text-xs font-semibold text-sl-muted">Processing</span>
                 <div className="w-8 h-8 rounded-lg bg-sl-accent-soft text-sl-accent flex items-center justify-center">
                   <RefreshCw
                     className={`w-4 h-4 ${processingCount > 0 ? "animate-spin" : ""}`}
@@ -434,35 +392,31 @@ export default function PaperLibraryPage() {
                 <span className="font-[family-name:var(--font-display)] text-3xl font-bold tabular-nums text-sl-ink">
                   {processingCount}
                 </span>
-                <span className="text-xs text-sl-muted font-medium">BullMQ workers</span>
-              </div>
-              <div className="w-full bg-sl-subtle rounded-full h-1.5 overflow-hidden">
-                <div className="bg-sl-accent h-1.5 rounded-full w-2/5" />
+                <Link href="/pipeline" className="text-xs font-semibold text-sl-primary hover:underline">
+                  View status
+                </Link>
               </div>
             </Card>
 
-            <Card className="p-5 flex flex-col gap-3">
+            <Card className="p-5 rounded-2xl flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-sl-danger">
-                  Action Required
-                </span>
+                <span className="text-xs font-semibold text-sl-muted">Needs Attention</span>
                 <div className="w-8 h-8 rounded-lg bg-sl-danger-soft text-sl-danger flex items-center justify-center">
                   <Lock className="w-4 h-4" aria-hidden="true" />
                 </div>
               </div>
               <div className="flex items-baseline justify-between">
-                <span className="font-[family-name:var(--font-display)] text-3xl font-bold tabular-nums text-sl-danger">
+                <span className="font-[family-name:var(--font-display)] text-3xl font-bold tabular-nums text-sl-ink">
                   {failedCount}
                 </span>
-                <Badge tone="danger">Encrypted / Failed</Badge>
-              </div>
-              <div className="w-full bg-sl-subtle rounded-full h-1.5 overflow-hidden">
-                <div className="bg-sl-danger h-1.5 rounded-full w-1/4" />
+                <Badge tone={failedCount > 0 ? "danger" : "neutral"}>
+                  {failedCount > 0 ? "Retry available" : "All clear"}
+                </Badge>
               </div>
             </Card>
           </section>
 
-          {/* Drag & Drop Upload Zone (with keyboard button alternative) */}
+          {/* Drag & Drop Upload Zone */}
           <section
             id="drop-zone"
             onDragOver={(e) => {
@@ -475,7 +429,7 @@ export default function PaperLibraryPage() {
               setDragActive(false);
               void handleFileUpload(e.dataTransfer.files[0]);
             }}
-            className={`p-6 rounded-xl bg-sl-surface border-2 border-dashed transition-colors ${
+            className={`p-6 rounded-2xl bg-sl-surface border-2 border-dashed transition-colors ${
               dragActive
                 ? "border-sl-primary bg-sl-primary-soft/50"
                 : "border-sl-border-strong hover:border-sl-primary/60"
@@ -488,29 +442,15 @@ export default function PaperLibraryPage() {
                 </div>
                 <div className="flex flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-sl-ink">
-                      Drag &amp; drop research manuscripts (.pdf)
+                    <h2 className="font-[family-name:var(--font-display)] text-base font-bold text-sl-ink">
+                      Drag &amp; drop research PDFs here
                     </h2>
-                    <span className="text-xs text-sl-muted font-mono">Max 50 MB</span>
+                    <span className="text-xs text-sl-muted font-medium">Up to 50 MB</span>
                   </div>
-                  <p className="text-xs text-sl-muted">
-                    Validated for magic bytes, malware signatures, SHA-256 duplicates, and GROBID
-                    section structure before embedding.
+                  <p className="text-xs text-sl-muted leading-relaxed">
+                    Automatically extracts sections, supports scanned PDFs, detects duplicates, and
+                    keeps your files completely private.
                   </p>
-                  <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                    <Badge tone="neutral">
-                      <ShieldCheck className="w-3 h-3 text-sl-verified" aria-hidden="true" />
-                      ClamAV &amp; %PDF- check
-                    </Badge>
-                    <Badge tone="neutral">
-                      <Fingerprint className="w-3 h-3 text-sl-primary" aria-hidden="true" />
-                      SHA-256 deduplication
-                    </Badge>
-                    <Badge tone="neutral">
-                      <GitBranch className="w-3 h-3 text-sl-accent" aria-hidden="true" />
-                      GROBID TEI parsing
-                    </Badge>
-                  </div>
                 </div>
               </div>
 
@@ -741,10 +681,10 @@ export default function PaperLibraryPage() {
                   <div className="flex items-center justify-between gap-3 pt-3.5 border-t border-sl-border">
                     <span className="text-xs text-sl-muted">
                       {paper.status === "READY"
-                        ? "100% Vectorized · Citation-verified"
+                        ? "Ready for cited Q&A"
                         : paper.status === "PROCESSING"
-                          ? "Ingestion worker active"
-                          : "Blocked at Phase 1 validation"}
+                          ? "Reading & indexing..."
+                          : "Processing failed — click Retry"}
                     </span>
 
                     <div className="flex flex-wrap items-center gap-1.5">

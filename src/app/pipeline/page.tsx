@@ -10,7 +10,6 @@ import {
   RefreshCw,
   AlertTriangle,
   GitBranch,
-  Cpu,
   ShieldCheck,
 } from "lucide-react";
 
@@ -26,18 +25,6 @@ interface PipelinePaper {
   failureReason?: string;
   updatedAt: string;
 }
-
-const STAGES = [
-  "VALIDATING",
-  "SCANNING",
-  "EXTRACTING",
-  "NORMALIZING",
-  "SECTIONING",
-  "CHUNKING",
-  "EMBEDDING",
-  "INDEXING",
-  "FINALIZING",
-];
 
 export default function PipelineMonitorPage() {
   const [papers, setPapers] = useState<PipelinePaper[]>([]);
@@ -73,46 +60,44 @@ export default function PipelineMonitorPage() {
         id="main-content"
         className="flex-1 pt-24 pb-12 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full flex flex-col gap-6"
       >
-        <Card className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <Card className="p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex flex-col gap-1.5">
-            <Badge tone="primary" className="w-fit">
-              ASYNCHRONOUS BULLMQ PIPELINE
-            </Badge>
-            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold text-sl-ink">
-              Ingestion Pipeline Monitor
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sl-primary">
+              Processing Status
+            </p>
+            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-sl-ink">
+              Paper Processing Monitor
             </h1>
-            <p className="text-xs text-sl-muted">
-              12-stage resumable PDF ingestion with ClamAV scan, GROBID TEI parsing, section-aware
-              chunking, and pgvector HNSW indexing.
+            <p className="text-sm text-sl-muted">
+              Track how your uploaded PDFs are read, organized into sections, and prepared for
+              citation-verified Q&amp;A.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="verified">
-              <Cpu className="w-3.5 h-3.5" aria-hidden="true" />
-              Concurrency: 4
-            </Badge>
-            <Badge tone="accent">
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              Idempotent Checkpoints
+              Auto OCR Ready
             </Badge>
           </div>
         </Card>
 
-        {/* Stage Architecture Strip */}
-        <Card className="p-4 overflow-x-auto">
+        {/* Simple Processing Steps Strip */}
+        <Card className="p-4 rounded-2xl overflow-x-auto">
           <div className="flex items-center gap-2 min-w-max">
-            {STAGES.map((stage, idx) => (
-              <div key={stage} className="flex items-center gap-2">
-                <span className="px-2.5 py-1 rounded-lg bg-sl-subtle border border-sl-border text-[11px] font-mono font-semibold text-sl-ink">
-                  {idx + 1}. {stage}
-                </span>
-                {idx < STAGES.length - 1 && (
-                  <span className="text-sl-muted" aria-hidden="true">
-                    →
+            {["Upload", "Validate PDF", "Extract Text / OCR", "Detect Sections", "Index & Verify"].map(
+              (label, idx, arr) => (
+                <div key={label} className="flex items-center gap-2">
+                  <span className="px-3 py-1.5 rounded-lg bg-sl-subtle border border-sl-border text-xs font-semibold text-sl-ink">
+                    {idx + 1}. {label}
                   </span>
-                )}
-              </div>
-            ))}
+                  {idx < arr.length - 1 && (
+                    <span className="text-sl-muted" aria-hidden="true">
+                      →
+                    </span>
+                  )}
+                </div>
+              ),
+            )}
           </div>
         </Card>
 

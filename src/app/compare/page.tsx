@@ -3,11 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import {
-  Scale,
   Check,
   Sparkles,
   Copy,
@@ -155,18 +153,17 @@ export default function ComparePage() {
         className="flex-1 pt-24 pb-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full flex flex-col gap-6"
       >
         {/* Header Card */}
-        <Card className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <Card className="p-6 rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex flex-col gap-1.5">
-            <Badge tone="primary" className="w-fit">
-              <Scale className="w-3 h-3" aria-hidden="true" />
-              MULTI-PAPER LITERATURE COMPARISON
-            </Badge>
-            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold text-sl-ink">
-              Evidence-Grounded Cross-Paper Matrix
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sl-primary">
+              Multi-Paper Comparison
+            </p>
+            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-sl-ink">
+              Compare Research Papers Side-by-Side
             </h1>
-            <p className="text-xs text-sl-muted max-w-2xl">
-              Select 2 to 5 indexed manuscripts to compare methodology, benchmarks, quantitative
-              results, and open research gaps side-by-side with verified page citations.
+            <p className="text-sm text-sl-muted max-w-2xl">
+              Select 2 to 5 papers to compare methodology, datasets, results, and open research gaps
+              with verified page citations.
             </p>
           </div>
 
@@ -342,9 +339,9 @@ export default function ComparePage() {
                                   <span
                                     key={idx}
                                     title={ct.quote}
-                                    className="inline-flex items-center px-2 py-0.5 rounded-md bg-sl-primary-soft text-sl-primary font-mono text-[10px] font-semibold"
+                                    className="inline-flex items-center px-2 py-0.5 rounded-md bg-sl-primary-soft text-sl-primary text-[11px] font-semibold"
                                   >
-                                    p.{ct.page} · {ct.section}
+                                    Page {ct.page} · {ct.section}
                                   </span>
                                 ))}
                               </div>

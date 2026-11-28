@@ -326,8 +326,8 @@ export default function EvidenceQaPage() {
                         <FileText className="w-3.5 h-3.5" aria-hidden="true" />
                         {chunk.sectionTitle}
                       </span>
-                      <Badge tone="neutral" className="font-mono">
-                        p.{chunk.pageStart}
+                      <Badge tone="neutral">
+                        Page {chunk.pageStart}
                       </Badge>
                     </div>
                     <p className="text-sm leading-relaxed text-sl-muted">{chunk.content}</p>
@@ -398,17 +398,17 @@ export default function EvidenceQaPage() {
                         {msg.insufficientEvidence ? (
                           <span className="inline-flex items-center gap-1 text-sl-danger">
                             <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                            INSUFFICIENT EVIDENCE — EXPLICIT REFUSAL
+                            Not enough evidence in this paper
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-sl-verified">
                             <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            VERIFIED · CONFIDENCE: {msg.confidence}
+                            Verified answer
                           </span>
                         )}
                         {msg.latencyMs !== undefined && (
-                          <span className="text-sl-muted font-mono tabular-nums">
-                            {msg.latencyMs}ms
+                          <span className="text-sl-muted tabular-nums">
+                            {(msg.latencyMs / 1000).toFixed(1)}s
                           </span>
                         )}
                       </div>

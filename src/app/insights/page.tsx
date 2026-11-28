@@ -88,17 +88,17 @@ function InsightsContent() {
         id="main-content"
         className="flex-1 pt-24 pb-12 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full flex flex-col gap-6"
       >
-        <Card className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <Card className="p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex flex-col gap-1.5">
-            <Badge tone="primary" className="w-fit">
-              STRUCTURED PAPER INSIGHTS
-            </Badge>
-            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold text-sl-ink">
-              Evidence-Cited Paper Breakdown
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sl-primary">
+              Paper Insights
+            </p>
+            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-sl-ink">
+              Structured Breakdown
             </h1>
-            <p className="text-xs text-sl-muted">
-              Problem, methodology, datasets, quantitative results, and limitations — each facet
-              independently verified.
+            <p className="text-sm text-sl-muted">
+              Problem, methodology, datasets, quantitative results, and limitations—each point
+              verified against its source page.
             </p>
           </div>
 
@@ -174,8 +174,8 @@ function InsightsContent() {
                         key={c.marker}
                         className="p-3 rounded-lg bg-sl-subtle border border-sl-border text-xs text-sl-muted leading-relaxed"
                       >
-                        <span className="font-mono font-semibold text-sl-primary mr-1.5">
-                          [{c.marker}] p.{c.page} · {c.section}:
+                        <span className="font-semibold text-sl-primary mr-1.5">
+                          [{c.marker}] Page {c.page} · {c.section}:
                         </span>
                         &ldquo;{c.quote}&rdquo;
                       </div>
