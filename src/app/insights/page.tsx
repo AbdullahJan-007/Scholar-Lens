@@ -37,23 +37,31 @@ interface SummaryPayload {
 
 function InsightsContent() {
   const searchParams = useSearchParams();
-  const initialPaperId = searchParams.get("paperId") ?? "pap_attention_2017";
+  const initialPaperId = searchParams.get("paperId") ?? "";
 
   const [papers, setPapers] = useState<PaperSummaryOption[]>([]);
   const [selectedId, setSelectedId] = useState(initialPaperId);
   const [summary, setSummary] = useState<SummaryPayload | null>(null);
+  const [loadingPapers, setLoadingPapers] = useState(true);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     async function loadPapers() {
-      const res = await fetch("/api/papers?status=READY");
-      if (res.ok) {
-        const d = (await res.json()) as { items: PaperSummaryOption[] };
-        setPapers(d.items);
+      try {
+        const res = await fetch("/api/papers?status=READY");
+        if (res.ok) {
+          const d = (await res.json()) as { items: PaperSummaryOption[] };
+          setPapers(d.items);
+          if (!initialPaperId && d.items[0]) {
+            setSelectedId(d.items[0].id);
+          }
+        }
+      } finally {
+        setLoadingPapers(false);
       }
     }
     void loadPapers();
-  }, []);
+  }, [initialPaperId]);
 
   useEffect(() => {
     async function loadSummary() {
@@ -117,7 +125,15 @@ function InsightsContent() {
           </div>
         </Card>
 
-        {loading || !summary ? (
+        {!loadingPapers && papers.length === 0 ? (
+          <Card className="p-10 text-center text-sm text-sl-muted">
+            No indexed papers yet. Upload a research PDF in your{" "}
+            <Link href="/" className="text-sl-primary font-semibold hover:underline">
+              Library
+            </Link>{" "}
+            to generate citation-verified Structured Insights.
+          </Card>
+        ) : loading || !summary ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {[1, 2, 3, 4].map((n) => (
               <Card key={n} className="h-44 animate-pulse p-6">

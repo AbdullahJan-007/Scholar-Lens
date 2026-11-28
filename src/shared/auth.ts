@@ -97,10 +97,10 @@ export async function resolveSession(req: NextRequest): Promise<SessionContext> 
   return {
     authenticated: false,
     userId: DEFAULT_USER_ID,
-    email: "abdullah.jan@university.edu",
-    name: "Abdullah Jan",
+    email: "guest@scholarlens.app",
+    name: "Researcher",
     workspaceId: DEFAULT_WORKSPACE_ID,
-    workspaceName: "Bioinformatics Lab · Abdullah Jan",
+    workspaceName: "Personal Research Workspace",
     membership: {
       workspaceId: DEFAULT_WORKSPACE_ID,
       userId: DEFAULT_USER_ID,

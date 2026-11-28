@@ -180,16 +180,17 @@ class ScholarLensRuntime {
     if (this.dbEnabled) {
       await ensureDbUserAndWorkspace({
         userId: DEFAULT_USER_ID,
-        email: "abdullah.jan@university.edu",
-        name: "Abdullah Jan",
+        email: "guest@scholarlens.app",
+        name: "Researcher",
         workspaceId: DEFAULT_WORKSPACE_ID,
-        workspaceName: "Bioinformatics Lab · Abdullah Jan",
+        workspaceName: "Personal Research Workspace",
       });
+      // Never seed dummy papers into a live PostgreSQL / production database
+      return;
+    }
 
-      const existingDbPapers = await dbListPapers(DEFAULT_WORKSPACE_ID);
-      if (existingDbPapers.length > 0) {
-        return;
-      }
+    if (process.env.NODE_ENV === "production") {
+      return;
     }
 
     const seedPapers: Array<Omit<PaperRecord, "fileKey" | "fileHash" | "createdAt" | "updatedAt">> = [

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
-  FileSearch,
   BarChart3,
   GitBranch,
   Scale,
@@ -24,12 +23,11 @@ import { Button } from "@/components/ui/Button";
 import { CommandSearch } from "@/components/ui/CommandSearch";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Library", icon: BookOpen, match: (p: string) => p === "/" },
   {
-    href: "/papers/pap_attention_2017",
-    label: "Evidence Q&A",
-    icon: FileSearch,
-    match: (p: string) => p.startsWith("/papers/"),
+    href: "/",
+    label: "Library",
+    icon: BookOpen,
+    match: (p: string) => p === "/" || p.startsWith("/papers/"),
   },
   {
     href: "/insights",
@@ -102,7 +100,7 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
     router.refresh();
   }
 
-  const workspaceLabel = session?.user.workspaceName ?? "Bioinformatics Lab · Abdullah Jan";
+  const workspaceLabel = session?.user.workspaceName ?? "Personal Research Workspace";
 
   return (
     <>
