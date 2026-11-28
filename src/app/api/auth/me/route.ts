@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { resolveSession } from "@/shared/auth";
+import { resolveOptionalSession } from "@/shared/auth";
 
 export async function GET(req: NextRequest) {
-  const session = await resolveSession(req);
+  const session = await resolveOptionalSession(req);
+  if (!session) {
+    return NextResponse.json({ authenticated: false, user: null });
+  }
+
   return NextResponse.json({
-    authenticated: session.authenticated,
+    authenticated: true,
     user: {
       id: session.userId,
       email: session.email,

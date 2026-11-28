@@ -191,7 +191,7 @@ export default function EvidenceQaPage() {
         <div className="bg-sl-surface border-b border-sl-border px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
-              href="/"
+              href="/library"
               aria-label="Back to paper library"
               className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-sl-subtle border border-sl-border hover:bg-sl-hover text-sl-muted hover:text-sl-ink transition-colors shrink-0"
             >

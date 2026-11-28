@@ -128,7 +128,7 @@ function InsightsContent() {
         {!loadingPapers && papers.length === 0 ? (
           <Card className="p-10 text-center text-sm text-sl-muted">
             No indexed papers yet. Upload a research PDF in your{" "}
-            <Link href="/" className="text-sl-primary font-semibold hover:underline">
+            <Link href="/library" className="text-sl-primary font-semibold hover:underline">
               Library
             </Link>{" "}
             to generate citation-verified Structured Insights.

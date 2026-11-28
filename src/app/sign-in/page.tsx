@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ShieldCheck,
   Lock,
@@ -17,11 +17,15 @@ import {
 import { useTheme } from "@/components/ui/ThemeProvider";
 import { Button } from "@/components/ui/Button";
 
-export default function SignInPage() {
+function SignInContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { theme, toggleTheme } = useTheme();
 
-  const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
+  const initialMode = searchParams.get("mode") === "signup" ? "signup" : "signin";
+  const nextPath = searchParams.get("next") || "/library";
+
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -83,7 +87,7 @@ export default function SignInPage() {
         return;
       }
 
-      router.push("/");
+      router.push(nextPath.startsWith("/") ? nextPath : "/library");
       router.refresh();
     } catch {
       setErrorMsg("Network error while connecting to authentication service.");
@@ -312,11 +316,19 @@ export default function SignInPage() {
           <div className="pt-4 border-t border-sl-border flex items-center justify-between text-xs text-sl-muted">
             <span>Protected by RBAC &amp; Audit Logging</span>
             <Link href="/" className="text-sl-primary font-semibold hover:underline">
-              Explore Demo Library
+              Back to Home
             </Link>
           </div>
         </div>
       </main>
     </div>
+  );
+}
+
+export default function SignInPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-sl-bg" />}>
+      <SignInContent />
+    </Suspense>
   );
 }

@@ -205,7 +205,7 @@ export default function ComparePage() {
           ) : papers.length < 2 ? (
             <div className="p-6 rounded-xl bg-sl-subtle border border-sl-border text-center text-sm text-sl-muted">
               Upload at least 2 research papers in your{" "}
-              <Link href="/" className="text-sl-primary font-semibold hover:underline">
+              <Link href="/library" className="text-sl-primary font-semibold hover:underline">
                 Library
               </Link>{" "}
               to run a side-by-side comparison.

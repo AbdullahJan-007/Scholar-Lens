@@ -24,10 +24,10 @@ import { CommandSearch } from "@/components/ui/CommandSearch";
 
 const NAV_ITEMS = [
   {
-    href: "/",
+    href: "/library",
     label: "Library",
     icon: BookOpen,
-    match: (p: string) => p === "/" || p.startsWith("/papers/"),
+    match: (p: string) => p === "/library" || p.startsWith("/papers/"),
   },
   {
     href: "/insights",
@@ -57,7 +57,7 @@ interface SessionInfo {
     name: string;
     workspaceId: string;
     workspaceName: string;
-  };
+  } | null;
 }
 
 export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
@@ -67,7 +67,6 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [session, setSession] = useState<SessionInfo | null>(null);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -100,7 +99,7 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
     router.refresh();
   }
 
-  const workspaceLabel = session?.user.workspaceName ?? "Personal Research Workspace";
+  const workspaceLabel = session?.user?.workspaceName ?? "Research Workspace";
 
   return (
     <>
@@ -108,7 +107,7 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
         <div className="h-16 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
           {/* Left: Brand + Workspace */}
           <div className="flex items-center gap-4 min-w-0">
-            <Link href="/" className="flex items-center gap-2.5 shrink-0">
+            <Link href="/library" className="flex items-center gap-2.5 shrink-0">
               <img
                 src="/logo.svg"
                 alt="ScholarLens"
@@ -196,7 +195,7 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
               </Button>
             ) : (
               <Link
-                href="/#drop-zone"
+                href="/library#drop-zone"
                 className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-sl-primary text-sl-on-primary hover:bg-sl-primary-hover text-xs font-semibold transition-colors whitespace-nowrap"
               >
                 <Upload className="w-3.5 h-3.5" aria-hidden="true" />
@@ -204,7 +203,7 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
               </Link>
             )}
 
-            {session?.authenticated ? (
+            {session?.authenticated && session.user ? (
               <button
                 type="button"
                 onClick={handleLogout}
@@ -268,26 +267,6 @@ export function AppHeader({ onUploadClick }: { onUploadClick?: () => void }) {
               );
             })}
           </nav>
-        )}
-        {/* Subtle Demo Mode Banner for Unauthenticated Visitors */}
-        {session && !session.authenticated && !bannerDismissed && (
-          <div className="border-t border-sl-border bg-sl-primary-soft/70 text-sl-ink text-xs px-4 py-1.5 flex items-center justify-center gap-3">
-            <span>
-              Viewing <strong>Demo Lab</strong> —{" "}
-              <Link href="/sign-in" className="text-sl-primary font-semibold underline">
-                Sign in or create a free account
-              </Link>{" "}
-              for your own private workspace.
-            </span>
-            <button
-              type="button"
-              onClick={() => setBannerDismissed(true)}
-              aria-label="Dismiss demo notice"
-              className="text-sl-muted hover:text-sl-ink cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
         )}
       </header>
 
