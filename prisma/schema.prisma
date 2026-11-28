@@ -1,0 +1,413 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Identity & Workspaces
+// ---------------------------------------------------------------------------
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique @map("clerk_id")
+  email     String   @unique
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  ownedWorkspaces Workspace[]       @relation("WorkspaceOwner")
+  memberships     WorkspaceMember[]
+  uploadedPapers  Paper[]
+  chats           Chat[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+enum WorkspaceType {
+  PERSONAL
+  RESEARCH_GROUP
+  UNIVERSITY_COURSE
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+model Workspace {
+  id        String        @id @default(cuid())
+  name      String
+  type      WorkspaceType @default(PERSONAL)
+  ownerId   String        @map("owner_id")
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  owner       User              @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  members     WorkspaceMember[]
+  papers      Paper[]
+  collections Collection[]
+  chats       Chat[]
+  auditLogs   AuditLog[]
+
+  @@index([ownerId])
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String        @id @default(cuid())
+  workspaceId String        @map("workspace_id")
+  userId      String        @map("user_id")
+  role        WorkspaceRole @default(MEMBER)
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+// ---------------------------------------------------------------------------
+// Papers, Structure, Chunks (pgvector) & Ingestion
+// ---------------------------------------------------------------------------
+
+enum PaperStatus {
+  UPLOADING
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+  DELETING
+}
+
+enum PaperVisibility {
+  PRIVATE
+  WORKSPACE
+}
+
+enum ProcessingStage {
+  VALIDATING
+  SCANNING
+  EXTRACTING
+  OCR
+  NORMALIZING
+  SECTIONING
+  REFERENCES
+  METADATA
+  CHUNKING
+  EMBEDDING
+  INDEXING
+  FINALIZING
+}
+
+enum FailureCode {
+  FAILED_VALIDATION
+  FAILED_MALWARE
+  FAILED_PARSING
+  FAILED_OCR
+  FAILED_EMBEDDING
+  FAILED_UNKNOWN
+}
+
+enum ChunkKind {
+  TEXT
+  TABLE
+  FIGURE
+}
+
+model Paper {
+  id            String          @id @default(cuid())
+  workspaceId   String          @map("workspace_id")
+  uploadedById  String          @map("uploaded_by_id")
+  originalName  String          @map("original_name")
+  title         String?
+  authors       Json?
+  abstract      String?
+  doi           String?
+  year          Int?
+  venue         String?
+  keywords      String[]        @default([])
+  fileKey       String          @unique @map("file_key")
+  fileHash      String          @map("file_hash")
+  fileSizeBytes Int             @map("file_size_bytes")
+  pageCount     Int?            @map("page_count")
+  visibility    PaperVisibility @default(PRIVATE)
+  status        PaperStatus     @default(UPLOADING)
+  failureCode   FailureCode?    @map("failure_code")
+  failureReason String?         @map("failure_reason")
+  parserUsed    String?         @map("parser_used")
+  parseQuality  Float?          @map("parse_quality")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  uploader    User              @relation(fields: [uploadedById], references: [id])
+  sections    PaperSection[]
+  chunks      PaperChunk[]
+  references  PaperReference[]
+  summaries   PaperSummary[]
+  jobs        IngestionJob[]
+  collections CollectionPaper[]
+  chats       Chat[]
+
+  @@unique([workspaceId, fileHash])
+  @@index([workspaceId, status])
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@map("papers")
+}
+
+model PaperSection {
+  id        String @id @default(cuid())
+  paperId   String @map("paper_id")
+  title     String
+  level     Int    @default(1)
+  startPage Int?   @map("start_page")
+  endPage   Int?   @map("end_page")
+  order     Int
+
+  paper  Paper        @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  chunks PaperChunk[]
+
+  @@index([paperId, order])
+  @@map("paper_sections")
+}
+
+model PaperChunk {
+  id             String                        @id @default(cuid())
+  workspaceId    String                        @map("workspace_id")
+  paperId        String                        @map("paper_id")
+  sectionId      String?                       @map("section_id")
+  sectionTitle   String?                       @map("section_title")
+  chunkIndex     Int                           @map("chunk_index")
+  kind           ChunkKind                     @default(TEXT)
+  pageStart      Int?                          @map("page_start")
+  pageEnd        Int?                          @map("page_end")
+  content        String
+  contentHash    String                        @map("content_hash")
+  tokenCount     Int                           @map("token_count")
+  chunkerVersion String                        @default("v1") @map("chunker_version")
+  embeddingModel String?                       @map("embedding_model")
+  // Managed via raw SQL migration: CREATE EXTENSION vector; HNSW index on embedding (768 dimensions for Gemini text-embedding-004)
+  embedding      Unsupported("vector(768)")?
+  createdAt      DateTime                      @default(now()) @map("created_at")
+
+  paper   Paper         @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  section PaperSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+
+  @@unique([paperId, chunkIndex])
+  @@index([workspaceId, paperId])
+  @@map("paper_chunks")
+}
+
+model PaperReference {
+  id      String  @id @default(cuid())
+  paperId String  @map("paper_id")
+  rawText String  @map("raw_text")
+  title   String?
+  authors Json?
+  year    Int?
+  doi     String?
+  url     String?
+
+  paper Paper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+
+  @@index([paperId])
+  @@map("paper_references")
+}
+
+model PaperSummary {
+  id            String   @id @default(cuid())
+  paperId       String   @map("paper_id")
+  promptVersion String   @map("prompt_version")
+  model         String
+  content       Json // { problem, method, datasets, results, limitations, futureWork } each with verified citations
+  tokenUsage    Json?    @map("token_usage")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  paper Paper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+
+  @@unique([paperId, promptVersion])
+  @@map("paper_summaries")
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model IngestionJob {
+  id                  String           @id @default(cuid())
+  paperId             String           @map("paper_id")
+  bullJobId           String?          @map("bull_job_id")
+  status              JobStatus        @default(QUEUED)
+  currentStage        ProcessingStage? @map("current_stage")
+  lastSuccessfulStage ProcessingStage? @map("last_successful_stage")
+  progress            Float            @default(0)
+  attempts            Int              @default(0)
+  failureCode         FailureCode?     @map("failure_code")
+  lastError           String?          @map("last_error")
+  heartbeatAt         DateTime?        @map("heartbeat_at")
+  startedAt           DateTime?        @map("started_at")
+  completedAt         DateTime?        @map("completed_at")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+
+  paper Paper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+
+  @@index([paperId, createdAt(sort: Desc)])
+  @@index([status, heartbeatAt])
+  @@map("ingestion_jobs")
+}
+
+// ---------------------------------------------------------------------------
+// Collections
+// ---------------------------------------------------------------------------
+
+model Collection {
+  id          String   @id @default(cuid())
+  workspaceId String   @map("workspace_id")
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  papers    CollectionPaper[]
+  chats     Chat[]
+
+  @@index([workspaceId])
+  @@map("collections")
+}
+
+model CollectionPaper {
+  collectionId String   @map("collection_id")
+  paperId      String   @map("paper_id")
+  addedAt      DateTime @default(now()) @map("added_at")
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  paper      Paper      @relation(fields: [paperId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, paperId])
+  @@map("collection_papers")
+}
+
+// ---------------------------------------------------------------------------
+// Chats & Grounded Q&A
+// ---------------------------------------------------------------------------
+
+enum ChatScope {
+  PAPER
+  COLLECTION
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum ConfidenceLevel {
+  HIGH
+  MEDIUM
+  LOW
+  NONE
+}
+
+enum FeedbackRating {
+  UP
+  DOWN
+}
+
+model Chat {
+  id           String    @id @default(cuid())
+  workspaceId  String    @map("workspace_id")
+  userId       String    @map("user_id")
+  scope        ChatScope @default(PAPER)
+  paperId      String?   @map("paper_id")
+  collectionId String?   @map("collection_id")
+  title        String
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  workspace  Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paper      Paper?        @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  collection Collection?   @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  messages   ChatMessage[]
+
+  @@index([workspaceId, userId, createdAt(sort: Desc)])
+  @@map("chats")
+}
+
+model ChatMessage {
+  id                   String           @id @default(cuid())
+  chatId               String           @map("chat_id")
+  role                 MessageRole
+  content              String
+  citations            Json? // VerifiedCitation[]
+  retrievedChunkIds    String[]         @default([]) @map("retrieved_chunk_ids")
+  confidence           ConfidenceLevel?
+  insufficientEvidence Boolean          @default(false) @map("insufficient_evidence")
+  groundednessScore    Float?           @map("groundedness_score")
+  promptVersion        String?          @map("prompt_version")
+  model                String?
+  latencyMs            Int?             @map("latency_ms")
+  tokenUsage           Json?            @map("token_usage")
+  feedbackRating       FeedbackRating?  @map("feedback_rating")
+  feedbackReason       String?          @map("feedback_reason")
+  createdAt            DateTime         @default(now()) @map("created_at")
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
+  @@map("chat_messages")
+}
+
+// ---------------------------------------------------------------------------
+// Security Audit Log (append-only via DB role grants)
+// ---------------------------------------------------------------------------
+
+enum AuditAction {
+  PAPER_UPLOADED
+  PAPER_DELETED
+  PAPER_REPROCESSED
+  PAPER_SHARED
+  PAPER_EXPORTED
+  WORKSPACE_CREATED
+  MEMBER_ADDED
+  MEMBER_ROLE_CHANGED
+  MEMBER_REMOVED
+  CHAT_DELETED
+}
+
+model AuditLog {
+  id          String      @id @default(cuid())
+  workspaceId String      @map("workspace_id")
+  actorId     String?     @map("actor_id")
+  action      AuditAction
+  targetType  String      @map("target_type")
+  targetId    String      @map("target_id")
+  requestId   String?     @map("request_id")
+  ipHash      String?     @map("ip_hash")
+  metadata    Json? // IDs & non-sensitive metadata only; never document content
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}

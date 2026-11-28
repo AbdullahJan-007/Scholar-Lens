@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="lensGrad" x1="10" y1="10" x2="90" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e040a0"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="pageGrad" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#e040a0" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <!-- Background subtle warm pill -->
+  <rect width="100" height="100" rx="24" fill="#ffffff"/>
+  <!-- Open Paper Spread / Book Wings -->
+  <path d="M26 38C26 34 36 30 47 34V68C36 64 26 68 26 68V38Z" fill="#fce7f3" stroke="#f43f5e" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M74 38C74 34 64 30 53 34V68C64 64 74 68 74 68V38Z" fill="#fdf2f8" stroke="#e040a0" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Central spine line -->
+  <line x1="50" y1="34" x2="50" y2="68" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
+  <!-- Magnifying Glass with Verified Checkmark inside -->
+  <g filter="url(#softGlow)">
+    <circle cx="50" cy="48" r="18" fill="white" stroke="url(#lensGrad)" stroke-width="4"/>
+    <path d="M43 48L48 53L58 43" stroke="#e040a0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M63 61L73 71" stroke="url(#lensGrad)" stroke-width="4.5" stroke-linecap="round"/>
+  </g>
+  <!-- Sparkle of discovery -->
+  <circle cx="68" cy="28" r="3" fill="#f59e0b"/>
+  <circle cx="28" cy="24" r="2" fill="#ec4899"/>
+</svg>
